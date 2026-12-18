@@ -1238,7 +1238,7 @@ function parsePositiveInt(raw: unknown, fallback: number, max: number): number {
   return Math.min(max, n);
 }
 
-async function startServer() {
+export function createApiApp(): express.Express {
   const app = express();
   app.use(express.json());
 
@@ -1501,7 +1501,8 @@ async function startServer() {
   const VIDEO_UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-  const MAX_VIDEO_CHUNK_BYTES = 24 * 1024 * 1024; // 24 MiB chunk cap (fits large moov headers & stays under Cloud Run's 32 MiB HTTP/1.1 cap)
+  // 3 MiB on Vercel serverless (under 4.5 MB payload cap), 24 MiB on Cloud Run / AI Studio (fits large moov headers)
+  const MAX_VIDEO_CHUNK_BYTES = process.env.VERCEL ? 3 * 1024 * 1024 : 24 * 1024 * 1024;
 
   function buildCappedRangeHeader(rawRange: string | undefined): string {
     if (!rawRange) {
@@ -1753,6 +1754,12 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
@@ -1779,4 +1786,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  void startServer();
+}

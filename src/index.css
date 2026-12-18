@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: "Outfit", system-ui, sans-serif;
-    --font-sans: "DM Sans", system-ui, sans-serif;
+    --font-display: "Manrope", system-ui, sans-serif;
+    --font-sans: "Manrope", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
 

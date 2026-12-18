@@ -48,6 +48,7 @@ import {
   isSafeHttpsUrl,
 } from '../services/moviebox';
 import { useFirebase } from '../contexts/FirebaseContext';
+import { usePreferences } from '../contexts/PreferencesContext';
 
 interface MovieBoxPlayerProps {
   initialItem: MovieBoxItem;
@@ -66,6 +67,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
   onBack,
 }) => {
   const { user, watchlistIds, toggleWatchlist, getProgressFor, recordProgress } = useFirebase();
+  const { prefs, updatePref } = usePreferences();
 
   const [activeSubjectId, setActiveSubjectId] = useState(initialItem.subject_id);
   const [detail, setDetail] = useState<MovieBoxDetail | null>(null);
@@ -110,10 +112,14 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState(prefs.defaultPlaybackSpeed);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [autoPlayNext, setAutoPlayNext] = useState(true);
+  const autoPlayNext = prefs.autoPlayNext;
+  const setAutoPlayNext = useCallback(
+    (value: boolean) => updatePref('autoPlayNext', value),
+    [updatePref]
+  );
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
   const [resumedBanner, setResumedBanner] = useState<number | null>(null);
 
@@ -277,7 +283,13 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
         const h264Mp4s = playableMp4s.filter(
           (s) => !s.codec || !/(hevc|h265|x265)/i.test(s.codec)
         );
+        const preferredQualityNum =
+          prefs.defaultQuality !== 'auto' ? Number(prefs.defaultQuality) : null;
         const preferred =
+          (preferredQualityNum
+            ? h264Mp4s.find((s) => s.quality_value === preferredQualityNum) ||
+              playableMp4s.find((s) => s.quality_value === preferredQualityNum)
+            : null) ||
           h264Mp4s.find((s) => s.quality_value === 1080) ||
           h264Mp4s.find((s) => s.quality_value === 720) ||
           h264Mp4s.find((s) => s.quality_value > 0 && s.quality_value <= 1080) ||
@@ -286,12 +298,26 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
           null;
         setSelectedStreamUrl(preferred ? preferred.url : '');
 
-        const englishCap = capData.captions.find(
-          (c) =>
-            c.code.toLowerCase().startsWith('en') ||
-            c.language.toLowerCase().includes('english')
-        );
-        setSelectedCaptionUrl(englishCap ? englishCap.url : 'off');
+        if (prefs.defaultSubtitleLang === 'off') {
+          setSelectedCaptionUrl('off');
+        } else {
+          const targetLang = prefs.defaultSubtitleLang.toLowerCase();
+          const langNames: Record<string, string> = {
+            en: 'english',
+            ar: 'arabic',
+            es: 'spanish',
+            fr: 'french',
+            hi: 'hindi',
+            id: 'indonesian',
+          };
+          const matchName = langNames[targetLang] || targetLang;
+          const matchedCap = capData.captions.find(
+            (c) =>
+              c.code.toLowerCase().startsWith(targetLang) ||
+              c.language.toLowerCase().includes(matchName)
+          );
+          setSelectedCaptionUrl(matchedCap ? matchedCap.url : 'off');
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -310,6 +336,8 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
     initialItem.subject_id,
     initialItem.subject_type,
     loadingMeta,
+    prefs.defaultQuality,
+    prefs.defaultSubtitleLang,
   ]);
 
   // Save progress on unmount

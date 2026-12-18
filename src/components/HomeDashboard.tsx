@@ -9,42 +9,44 @@ import {
   Pause,
   Play,
   RotateCw,
-  Search,
-  X,
 } from 'lucide-react';
-import type { MovieBoxItem, MovieBoxSuggestion } from '../types/media';
-import { isNumericSubjectId, isSafeHttpsUrl } from '../services/moviebox';
+import type { MovieBoxItem } from '../types/media';
+import { isSafeHttpsUrl } from '../services/moviebox';
 import { PosterCard } from './PosterCard';
+import { SearchBar } from './SearchBar';
 
 interface HomeDashboardProps {
   heroItems: MovieBoxItem[];
   trendingMovies: MovieBoxItem[];
   latestMovies: MovieBoxItem[];
-  extraSections: Array<{ title: string; items: MovieBoxItem[] }>;
+  trendingSeries: MovieBoxItem[];
+  latestSeries: MovieBoxItem[];
   loading: boolean;
-  trendingLoading: boolean;
-  latestLoading: boolean;
+  trendingMoviesLoading: boolean;
+  latestMoviesLoading: boolean;
+  trendingSeriesLoading: boolean;
+  latestSeriesLoading: boolean;
+  autoScrollEnabled: boolean;
   error: string | null;
   onRetry: () => void;
   onPlay: (item: MovieBoxItem) => void;
   watchlistIds: Set<string>;
   onToggleSave: (item: MovieBoxItem) => void;
-  onBrowseTrending: () => void;
-  onBrowseLatest: () => void;
+  onBrowseMovies: (sort: 'HOTTEST' | 'LATEST') => void;
+  onBrowseSeries: (sort: 'HOTTEST' | 'LATEST') => void;
   continueSection: React.ReactNode;
   // Search props
   searchInput: string;
   onSearchInputChange: (val: string) => void;
-  suggestions: MovieBoxSuggestion[];
-  showSuggestions: boolean;
-  onShowSuggestionsChange: (show: boolean) => void;
   onExecuteSearch: (raw: string) => void;
+  recentSearches: string[];
+  onRemoveRecent: (query: string) => void;
+  onClearRecents: () => void;
   searchQuery: string | null;
   searchResults: MovieBoxItem[];
   searchLoading: boolean;
   searchError: string | null;
   onClearSearch: () => void;
-  searchBoxRef: React.RefObject<HTMLDivElement | null>;
 }
 
 const AUTO_SCROLL_INTERVAL_MS = 6000;
@@ -53,30 +55,33 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   heroItems,
   trendingMovies,
   latestMovies,
-  extraSections,
+  trendingSeries,
+  latestSeries,
   loading,
-  trendingLoading,
-  latestLoading,
+  trendingMoviesLoading,
+  latestMoviesLoading,
+  trendingSeriesLoading,
+  latestSeriesLoading,
+  autoScrollEnabled,
   error,
   onRetry,
   onPlay,
   watchlistIds,
   onToggleSave,
-  onBrowseTrending,
-  onBrowseLatest,
+  onBrowseMovies,
+  onBrowseSeries,
   continueSection,
   searchInput,
   onSearchInputChange,
-  suggestions,
-  showSuggestions,
-  onShowSuggestionsChange,
   onExecuteSearch,
+  recentSearches,
+  onRemoveRecent,
+  onClearRecents,
   searchQuery,
   searchResults,
   searchLoading,
   searchError,
   onClearSearch,
-  searchBoxRef,
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -101,13 +106,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
   }, [activeSlide, slides.length]);
 
+  const effectivePaused = !autoScrollEnabled || isPaused || isHovered || prefersReducedMotion;
+
   useEffect(() => {
-    if (slides.length <= 1 || isPaused || isHovered || prefersReducedMotion) return;
+    if (slides.length <= 1 || effectivePaused) return;
     const timer = window.setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % slides.length);
     }, AUTO_SCROLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [slides.length, isPaused, isHovered, prefersReducedMotion]);
+  }, [slides.length, effectivePaused]);
 
   const currentHero = slides[activeSlide] || null;
 
@@ -258,7 +265,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
         {/* Foreground Content */}
         <div className="relative z-20 flex h-full flex-col justify-between p-6 sm:p-10">
-          {/* Top Bar inside Hero: Slide Counter + Auto-Scroll Controls */}
           <div className="flex items-center justify-between gap-4">
             <span className="font-mono text-xs tabular-nums text-zinc-300/90">
               Featured {String(activeSlide + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
@@ -266,14 +272,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
             {slides.length > 1 && (
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setIsPaused((p) => !p)}
-                  aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                >
-                  {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
-                </button>
+                {autoScrollEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPaused((p) => !p)}
+                    aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={goPrev}
@@ -294,10 +302,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             )}
           </div>
 
-          {/* Bottom Content + Slide Indicator Strip */}
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className={hasBanner ? 'max-w-xl' : 'max-w-xl lg:max-w-lg'}>
-              <h1 className="font-display text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+              <h1 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
                 {currentHero.title}
               </h1>
 
@@ -340,7 +347,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </div>
             </div>
 
-            {/* Interactive Slide Switcher Dots / Bars */}
             {slides.length > 1 && (
               <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Featured slides">
                 {slides.map((slide, idx) => {
@@ -353,7 +359,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       aria-selected={isActive}
                       aria-label={`Show ${slide.title}`}
                       onClick={() => setActiveSlide(idx)}
-                      className={`group/dot relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                      className={`relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                         isActive ? 'w-10 bg-white/25' : 'w-4 bg-white/25 hover:bg-white/45'
                       }`}
                     >
@@ -362,7 +368,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           key={`prog-${slide.subject_id}-${activeSlide}`}
                           className="absolute inset-0 origin-left rounded-full bg-indigo-400"
                           style={
-                            isPaused || isHovered || prefersReducedMotion
+                            effectivePaused
                               ? { transform: 'scaleX(1)' }
                               : {
                                   animation: `hero-progress ${AUTO_SCROLL_INTERVAL_MS}ms linear forwards`,
@@ -381,7 +387,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     );
   };
 
-  const renderSkeletonGrid = (count = 6) => (
+  const renderSkeletonGrid = (count = 12) => (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="animate-pulse">
@@ -393,100 +399,71 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     </div>
   );
 
+  const renderShelf = (
+    id: string,
+    title: string,
+    items: MovieBoxItem[],
+    isLoading: boolean,
+    emptyText: string,
+    onViewAll: () => void
+  ) => (
+    <section aria-labelledby={id}>
+      <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
+        <h2 id={id} className="text-lg font-semibold tracking-tight text-white">
+          {title}
+        </h2>
+        <button
+          type="button"
+          onClick={onViewAll}
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+        >
+          View all
+          <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {isLoading && items.length === 0 ? (
+        renderSkeletonGrid(12)
+      ) : items.length === 0 ? (
+        <p className="py-8 text-sm text-zinc-500">{emptyText}</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {items.slice(0, 12).map((item) => (
+            <PosterCard
+              key={`${id}-${item.subject_id}`}
+              item={item}
+              onSelect={onPlay}
+              isSaved={watchlistIds.has(item.subject_id)}
+              onToggleSave={onToggleSave}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
       {/* Top Auto-Scrolling Hero Dashboard */}
       {!searchQuery && renderHeroSection()}
 
-      {/* Compact Instant Search Bar */}
-      <div ref={searchBoxRef} className="relative mb-10">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onExecuteSearch(searchInput);
-          }}
-          className="flex items-center gap-2 rounded-xl border border-white/12 bg-[#101319] px-4 py-1 focus-within:border-indigo-500"
-        >
-          <Search className="h-4 w-4 shrink-0 text-zinc-500" />
-          <input
-            type="text"
-            value={searchInput}
-            onFocus={() => onShowSuggestionsChange(true)}
-            onChange={(e) => {
-              onSearchInputChange(e.target.value);
-              onShowSuggestionsChange(true);
-            }}
-            placeholder="Search any movie, TV series, or paste a MovieBox ID..."
-            className="w-full bg-transparent py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={() => {
-                onSearchInputChange('');
-                onClearSearch();
-              }}
-              className="text-zinc-500 hover:text-zinc-200"
-              aria-label="Clear search"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-          <button
-            type="submit"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500"
-          >
-            Search
-          </button>
-        </form>
-
-        {showSuggestions && suggestions.length > 0 && (
-          <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#11141B] shadow-2xl">
-            {suggestions.map((sug, i) => (
-              <button
-                key={`${sug.title}-${sug.subject_id}-${i}`}
-                type="button"
-                onClick={() => {
-                  onSearchInputChange(sug.title);
-                  if (sug.subject_id && isNumericSubjectId(sug.subject_id)) {
-                    onPlay({
-                      subject_id: sug.subject_id,
-                      title: sug.title,
-                      type: sug.type === 'Series' ? 'Series' : 'Movie',
-                      subject_type: sug.type === 'Series' ? 2 : 1,
-                      release_date: null,
-                      year: null,
-                      imdb_rating: null,
-                      genre: null,
-                      country: null,
-                      cover: null,
-                      detail_path: sug.slug,
-                      language: null,
-                      duration: null,
-                    });
-                  } else {
-                    onExecuteSearch(sug.title);
-                  }
-                }}
-                className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm text-zinc-200 transition-colors hover:bg-white/[0.06]"
-              >
-                <span className="truncate">{sug.title}</span>
-                {sug.type && (
-                  <span className="shrink-0 font-mono text-[11px] text-zinc-500">
-                    {sug.type}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {/* Instant Search Bar with Recently Searched Queries */}
+      <SearchBar
+        value={searchInput}
+        onChange={onSearchInputChange}
+        onSubmit={onExecuteSearch}
+        onClear={onClearSearch}
+        onOpenDirect={onPlay}
+        recentSearches={recentSearches}
+        onRemoveRecent={onRemoveRecent}
+        onClearRecents={onClearRecents}
+        className="mb-10"
+      />
 
       {/* Active Search Results View */}
       {searchQuery ? (
         <section>
           <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-3">
-            <h2 className="font-display text-lg font-semibold text-white">
+            <h2 className="text-lg font-semibold text-white">
               Results for &ldquo;{searchQuery}&rdquo;
             </h2>
             <button
@@ -529,122 +506,59 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {continueSection}
 
           {/* Error Notice */}
-          {error && trendingMovies.length === 0 && latestMovies.length === 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
-              >
-                <RotateCw className="h-3.5 w-3.5" />
-                Retry
-              </button>
-            </div>
+          {error &&
+            trendingMovies.length === 0 &&
+            latestMovies.length === 0 &&
+            trendingSeries.length === 0 &&
+            latestSeries.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              </div>
+            )}
+
+          {renderShelf(
+            'popular-movies-heading',
+            'Popular Movies',
+            trendingMovies,
+            trendingMoviesLoading,
+            'No popular movies available right now.',
+            () => onBrowseMovies('HOTTEST')
           )}
 
-          {/* Trending Movies */}
-          <section aria-labelledby="trending-movies-heading">
-            <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
-              <div>
-                <h2
-                  id="trending-movies-heading"
-                  className="font-display text-lg font-semibold tracking-tight text-white"
-                >
-                  Trending Movies
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onBrowseTrending}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-white"
-              >
-                View all
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {trendingLoading && trendingMovies.length === 0 ? (
-              renderSkeletonGrid(12)
-            ) : trendingMovies.length === 0 ? (
-              <p className="py-8 text-sm text-zinc-500">No trending movies available right now.</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {trendingMovies.slice(0, 12).map((item) => (
-                  <PosterCard
-                    key={`trending-${item.subject_id}`}
-                    item={item}
-                    onSelect={onPlay}
-                    isSaved={watchlistIds.has(item.subject_id)}
-                    onToggleSave={onToggleSave}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+          {renderShelf(
+            'latest-movies-heading',
+            'Latest Movies',
+            latestMovies,
+            latestMoviesLoading,
+            'No latest movies available right now.',
+            () => onBrowseMovies('LATEST')
+          )}
 
-          {/* Latest Movies */}
-          <section aria-labelledby="latest-movies-heading">
-            <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
-              <div>
-                <h2
-                  id="latest-movies-heading"
-                  className="font-display text-lg font-semibold tracking-tight text-white"
-                >
-                  Latest Movies
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onBrowseLatest}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-white"
-              >
-                View all
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {latestLoading && latestMovies.length === 0 ? (
-              renderSkeletonGrid(12)
-            ) : latestMovies.length === 0 ? (
-              <p className="py-8 text-sm text-zinc-500">No latest movies available right now.</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {latestMovies.slice(0, 12).map((item) => (
-                  <PosterCard
-                    key={`latest-${item.subject_id}`}
-                    item={item}
-                    onSelect={onPlay}
-                    isSaved={watchlistIds.has(item.subject_id)}
-                    onToggleSave={onToggleSave}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+          {renderShelf(
+            'popular-series-heading',
+            'Popular TV Series',
+            trendingSeries,
+            trendingSeriesLoading,
+            'No popular TV series available right now.',
+            () => onBrowseSeries('HOTTEST')
+          )}
 
-          {/* Additional Deduplicated Shelves */}
-          {extraSections.map((section) => (
-            <section key={`home-section-${section.title}`}>
-              <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-white/[0.06] pb-3">
-                <h2 className="font-display text-base font-semibold tracking-tight text-white">
-                  {section.title}
-                </h2>
-                <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-                  {section.items.length}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {section.items.slice(0, 12).map((item) => (
-                  <PosterCard
-                    key={`${section.title}-${item.subject_id}`}
-                    item={item}
-                    onSelect={onPlay}
-                    isSaved={watchlistIds.has(item.subject_id)}
-                    onToggleSave={onToggleSave}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+          {renderShelf(
+            'latest-series-heading',
+            'Latest TV Series',
+            latestSeries,
+            latestSeriesLoading,
+            'No latest TV series available right now.',
+            () => onBrowseSeries('LATEST')
+          )}
         </div>
       )}
     </div>

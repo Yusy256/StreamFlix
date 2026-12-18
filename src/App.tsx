@@ -1,22 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   Loader2,
   LogIn,
-  LogOut,
+  Settings,
   X,
 } from 'lucide-react';
 import type {
   CatalogSort,
   MovieBoxHomeResponse,
   MovieBoxItem,
-  MovieBoxSuggestion,
 } from './types/media';
 import {
   formatClockTime,
   getMovieBoxCatalog,
   getMovieBoxHome,
-  getMovieBoxSuggestions,
   isNumericSubjectId,
   searchMovieBox,
   type CatalogFilters,
@@ -25,7 +23,10 @@ import { PosterCard } from './components/PosterCard';
 import { MovieBoxPlayer } from './components/MovieBoxPlayer';
 import { ApiTester } from './components/ApiTester';
 import { HomeDashboard } from './components/HomeDashboard';
+import { SearchBar } from './components/SearchBar';
+import { ProfileSettingsModal } from './components/ProfileSettingsModal';
 import { useFirebase } from './contexts/FirebaseContext';
+import { usePreferences } from './contexts/PreferencesContext';
 
 type TabKey = 'home' | 'movies' | 'tv-series' | 'mylist' | 'tester';
 
@@ -114,26 +115,38 @@ export default function App() {
     watchlistIds,
     getProgressFor,
     signInWithGoogle,
-    signOutUser,
     toggleWatchlist,
     deleteProgress,
   } = useFirebase();
 
+  const {
+    prefs,
+    recentSearches,
+    addRecentSearch,
+    removeRecentSearch,
+    clearRecentSearches,
+  } = usePreferences();
+
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<{
     item: MovieBoxItem;
     season?: number;
     episode?: number;
   } | null>(null);
 
-  // Home Dashboard data (featured banners, trending movies, latest movies, extra deduplicated shelves)
+  // Home Dashboard data: hero banners + Popular/Latest Movies & TV Series only
   const [homeData, setHomeData] = useState<MovieBoxHomeResponse | null>(null);
   const [homeLoading, setHomeLoading] = useState(true);
   const [homeError, setHomeError] = useState<string | null>(null);
   const [trendingMovies, setTrendingMovies] = useState<MovieBoxItem[]>([]);
-  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [trendingMoviesLoading, setTrendingMoviesLoading] = useState(true);
   const [latestMovies, setLatestMovies] = useState<MovieBoxItem[]>([]);
-  const [latestLoading, setLatestLoading] = useState(true);
+  const [latestMoviesLoading, setLatestMoviesLoading] = useState(true);
+  const [trendingSeries, setTrendingSeries] = useState<MovieBoxItem[]>([]);
+  const [trendingSeriesLoading, setTrendingSeriesLoading] = useState(true);
+  const [latestSeries, setLatestSeries] = useState<MovieBoxItem[]>([]);
+  const [latestSeriesLoading, setLatestSeriesLoading] = useState(true);
 
   // Movies & TV Series filtered catalog state
   const [moviesFilters, setMoviesFilters] = useState<Required<CatalogFilters>>(DEFAULT_FILTERS);
@@ -150,15 +163,26 @@ export default function App() {
   const [seriesLoading, setSeriesLoading] = useState(false);
   const [seriesError, setSeriesError] = useState<string | null>(null);
 
-  // Prominent search state
+  // Home search state
   const [searchInput, setSearchInput] = useState('');
-  const [suggestions, setSuggestions] = useState<MovieBoxSuggestion[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<MovieBoxItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  // Movies tab search state
+  const [moviesSearchInput, setMoviesSearchInput] = useState('');
+  const [moviesSearchQuery, setMoviesSearchQuery] = useState<string | null>(null);
+  const [moviesSearchResults, setMoviesSearchResults] = useState<MovieBoxItem[]>([]);
+  const [moviesSearchLoading, setMoviesSearchLoading] = useState(false);
+  const [moviesSearchError, setMoviesSearchError] = useState<string | null>(null);
+
+  // TV Series tab search state
+  const [seriesSearchInput, setSeriesSearchInput] = useState('');
+  const [seriesSearchQuery, setSeriesSearchQuery] = useState<string | null>(null);
+  const [seriesSearchResults, setSeriesSearchResults] = useState<MovieBoxItem[]>([]);
+  const [seriesSearchLoading, setSeriesSearchLoading] = useState(false);
+  const [seriesSearchError, setSeriesSearchError] = useState<string | null>(null);
 
   // Clean up legacy local storage once
   useEffect(() => {
@@ -178,37 +202,42 @@ export default function App() {
 
   const loadHomeDashboard = useCallback(async () => {
     setHomeLoading(true);
-    setTrendingLoading(true);
-    setLatestLoading(true);
+    setTrendingMoviesLoading(true);
+    setLatestMoviesLoading(true);
+    setTrendingSeriesLoading(true);
+    setLatestSeriesLoading(true);
     setHomeError(null);
 
-    const [homeRes, trendingRes, latestRes] = await Promise.allSettled([
+    const [homeRes, tMoviesRes, lMoviesRes, tSeriesRes, lSeriesRes] = await Promise.allSettled([
       getMovieBoxHome(),
       getMovieBoxCatalog('movies', 1, { sort: 'HOTTEST' }, 18),
       getMovieBoxCatalog('movies', 1, { sort: 'LATEST' }, 18),
+      getMovieBoxCatalog('tv-series', 1, { sort: 'HOTTEST' }, 18),
+      getMovieBoxCatalog('tv-series', 1, { sort: 'LATEST' }, 18),
     ]);
 
-    if (homeRes.status === 'fulfilled') {
-      setHomeData(homeRes.value);
-    } else {
-      setHomeData(null);
-    }
+    if (homeRes.status === 'fulfilled') setHomeData(homeRes.value);
+    else setHomeData(null);
     setHomeLoading(false);
 
-    if (trendingRes.status === 'fulfilled') {
-      setTrendingMovies(trendingRes.value.items);
-    }
-    setTrendingLoading(false);
+    if (tMoviesRes.status === 'fulfilled') setTrendingMovies(tMoviesRes.value.items);
+    setTrendingMoviesLoading(false);
 
-    if (latestRes.status === 'fulfilled') {
-      setLatestMovies(latestRes.value.items);
-    }
-    setLatestLoading(false);
+    if (lMoviesRes.status === 'fulfilled') setLatestMovies(lMoviesRes.value.items);
+    setLatestMoviesLoading(false);
+
+    if (tSeriesRes.status === 'fulfilled') setTrendingSeries(tSeriesRes.value.items);
+    setTrendingSeriesLoading(false);
+
+    if (lSeriesRes.status === 'fulfilled') setLatestSeries(lSeriesRes.value.items);
+    setLatestSeriesLoading(false);
 
     if (
       homeRes.status === 'rejected' &&
-      trendingRes.status === 'rejected' &&
-      latestRes.status === 'rejected'
+      tMoviesRes.status === 'rejected' &&
+      lMoviesRes.status === 'rejected' &&
+      tSeriesRes.status === 'rejected' &&
+      lSeriesRes.status === 'rejected'
     ) {
       setHomeError('Unable to load MovieBox dashboard right now. Please try again.');
     }
@@ -274,86 +303,109 @@ export default function App() {
     }
   }, [activeTab, seriesItems.length, seriesLoading, seriesFilters, loadSeries]);
 
-  // Debounced search autocomplete
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed.length < 2 || isNumericSubjectId(trimmed)) {
-      setSuggestions([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      getMovieBoxSuggestions(trimmed, controller.signal)
-        .then((list) => {
-          if (!controller.signal.aborted) setSuggestions(list.slice(0, 7));
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setSuggestions([]);
-        });
-    }, 220);
+  const openDirectById = useCallback((trimmedId: string) => {
+    setSelectedItem({
+      item: {
+        subject_id: trimmedId,
+        title: `Title ${trimmedId}`,
+        type: 'Movie',
+        subject_type: 0,
+        release_date: null,
+        year: null,
+        imdb_rating: null,
+        genre: null,
+        country: null,
+        cover: null,
+        detail_path: null,
+        language: null,
+        duration: null,
+      },
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchInput]);
+  const executeHomeSearch = useCallback(
+    async (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      setSelectedItem(null);
+      setActiveTab('home');
 
-  useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
-        setShowSuggestions(false);
+      if (isNumericSubjectId(trimmed)) {
+        setSearchQuery(null);
+        openDirectById(trimmed);
+        return;
       }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
 
-  const executeSearch = useCallback(async (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    setShowSuggestions(false);
-    setSelectedItem(null);
-    setActiveTab('home');
+      addRecentSearch(trimmed);
+      setSearchQuery(trimmed);
+      setSearchLoading(true);
+      setSearchError(null);
+      try {
+        const data = await searchMovieBox(trimmed, 1, 20);
+        setSearchResults(data.results);
+      } catch (err) {
+        setSearchError(err instanceof Error ? err.message : 'Search failed.');
+        setSearchResults([]);
+      } finally {
+        setSearchLoading(false);
+      }
+    },
+    [addRecentSearch, openDirectById]
+  );
 
-    if (isNumericSubjectId(trimmed)) {
-      setSearchQuery(null);
-      setSelectedItem({
-        item: {
-          subject_id: trimmed,
-          title: `Title ${trimmed}`,
-          type: 'Movie',
-          subject_type: 0,
-          release_date: null,
-          year: null,
-          imdb_rating: null,
-          genre: null,
-          country: null,
-          cover: null,
-          detail_path: null,
-          language: null,
-          duration: null,
-        },
-      });
-      return;
-    }
+  const executeMoviesSearch = useCallback(
+    async (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      if (isNumericSubjectId(trimmed)) {
+        openDirectById(trimmed);
+        return;
+      }
+      addRecentSearch(trimmed);
+      setMoviesSearchQuery(trimmed);
+      setMoviesSearchLoading(true);
+      setMoviesSearchError(null);
+      try {
+        const data = await searchMovieBox(trimmed, 1, 20);
+        setMoviesSearchResults(data.results.filter((item) => item.subject_type === 1));
+      } catch (err) {
+        setMoviesSearchError(err instanceof Error ? err.message : 'Search failed.');
+        setMoviesSearchResults([]);
+      } finally {
+        setMoviesSearchLoading(false);
+      }
+    },
+    [addRecentSearch, openDirectById]
+  );
 
-    setSearchQuery(trimmed);
-    setSearchLoading(true);
-    setSearchError(null);
-    try {
-      const data = await searchMovieBox(trimmed, 1, 20);
-      setSearchResults(data.results);
-    } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'Search failed.');
-      setSearchResults([]);
-    } finally {
-      setSearchLoading(false);
-    }
-  }, []);
+  const executeSeriesSearch = useCallback(
+    async (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      if (isNumericSubjectId(trimmed)) {
+        openDirectById(trimmed);
+        return;
+      }
+      addRecentSearch(trimmed);
+      setSeriesSearchQuery(trimmed);
+      setSeriesSearchLoading(true);
+      setSeriesSearchError(null);
+      try {
+        const data = await searchMovieBox(trimmed, 1, 20);
+        setSeriesSearchResults(data.results.filter((item) => item.subject_type === 2));
+      } catch (err) {
+        setSeriesSearchError(err instanceof Error ? err.message : 'Search failed.');
+        setSeriesSearchResults([]);
+      } finally {
+        setSeriesSearchLoading(false);
+      }
+    },
+    [addRecentSearch, openDirectById]
+  );
 
   const openItem = useCallback(
     (item: MovieBoxItem, season?: number, episode?: number) => {
-      setShowSuggestions(false);
       const saved = getProgressFor(item.subject_id);
       const startSe =
         season ?? (item.subject_type === 2 && saved && saved.season > 0 ? saved.season : undefined);
@@ -368,9 +420,6 @@ export default function App() {
   const handleTabChange = (tab: TabKey) => {
     setActiveTab(tab);
     setSelectedItem(null);
-    if (tab !== 'home') {
-      setShowSuggestions(false);
-    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -484,11 +533,9 @@ export default function App() {
   const renderContinueSection = () => {
     if (!user || activeContinueWatching.length === 0) return null;
     return (
-      <section className="mb-10">
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="font-display text-base font-semibold tracking-tight text-white">
-            Continue Watching
-          </h2>
+      <section>
+        <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
+          <h2 className="text-lg font-semibold tracking-tight text-white">Continue Watching</h2>
           <span className="font-mono text-[11px] tabular-nums text-zinc-500">
             {activeContinueWatching.length} synced
           </span>
@@ -539,9 +586,11 @@ export default function App() {
     );
   };
 
+  const userInitial = (user?.displayName || user?.email || 'M').slice(0, 1).toUpperCase();
+
   return (
     <div className="flex min-h-screen flex-col bg-[#08090B] text-[#F4F4F5]">
-      {/* Minimal Sticky 3-Zone Header */}
+      {/* Sticky 3-Zone Header */}
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#08090B]/90 backdrop-blur-md">
         <div className="mx-auto flex h-15 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <button
@@ -550,7 +599,7 @@ export default function App() {
               setSearchQuery(null);
               handleTabChange('home');
             }}
-            className="shrink-0 whitespace-nowrap font-display text-lg font-bold tracking-tight text-white hover:opacity-85"
+            className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-white hover:opacity-85"
           >
             MovieBox
           </button>
@@ -583,32 +632,45 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right: Google Account */}
+          {/* Right: Profile Settings / Google Account */}
           <div className="flex shrink-0 items-center gap-2">
             {!authReady ? (
-              <div className="h-8 w-20" />
+              <div className="h-8 w-24" />
             ) : user ? (
               <button
                 type="button"
-                disabled={authBusy}
-                onClick={() => void signOutUser()}
-                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/10 bg-[#101319] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Open profile settings"
+                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/12 bg-[#101319] pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:text-white"
               >
-                <span className="max-w-[110px] truncate">
-                  {user.displayName?.split(' ')[0] || 'Account'}
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600/35 text-[11px] font-bold text-indigo-200">
+                  {userInitial}
                 </span>
-                <LogOut className="h-3.5 w-3.5 text-zinc-400" />
+                <span className="max-w-[100px] truncate">
+                  {user.displayName?.split(' ')[0] || 'Profile'}
+                </span>
+                <Settings className="h-3.5 w-3.5 text-zinc-400" />
               </button>
             ) : (
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void signInWithGoogle()}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white transition-colors hover:bg-indigo-500 disabled:opacity-60"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                Sign in
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label="Open profile settings"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#101319] text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
+                >
+                  <Settings className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void signInWithGoogle()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 disabled:opacity-60"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  Sign in
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -660,124 +722,248 @@ export default function App() {
         ) : activeTab === 'movies' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
             <div className="mb-4 flex items-baseline justify-between">
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
-                Movies
-              </h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-white">Movies</h1>
               <span className="font-mono text-xs tabular-nums text-zinc-500">
-                {moviesItems.length}
-                {moviesTotal > moviesItems.length ? ` of ${moviesTotal.toLocaleString()}` : ''}
+                {moviesSearchQuery
+                  ? `${moviesSearchResults.length} found`
+                  : `${moviesItems.length}${moviesTotal > moviesItems.length ? ` of ${moviesTotal.toLocaleString()}` : ''}`}
               </span>
             </div>
 
-            {renderFilterBar(moviesFilters, (next) => {
-              setMoviesFilters(next);
-              void loadMovies(1, next, false);
-            })}
+            <SearchBar
+              value={moviesSearchInput}
+              onChange={setMoviesSearchInput}
+              onSubmit={(q) => void executeMoviesSearch(q)}
+              onClear={() => {
+                setMoviesSearchQuery(null);
+                setMoviesSearchResults([]);
+                setMoviesSearchError(null);
+              }}
+              onOpenDirect={(item) => openItem(item)}
+              recentSearches={recentSearches}
+              onRemoveRecent={removeRecentSearch}
+              onClearRecents={clearRecentSearches}
+              placeholder="Search movies by title or paste a MovieBox ID..."
+              filterType="Movie"
+              className="mb-5"
+            />
 
-            {moviesError && <p className="mb-4 text-sm text-amber-400">{moviesError}</p>}
-
-            {moviesLoading && moviesItems.length === 0 ? (
-              <div className="flex items-center justify-center py-24 text-zinc-400">
-                <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
-                Loading movies...
-              </div>
-            ) : moviesItems.length === 0 ? (
-              <p className="py-16 text-center text-sm text-zinc-500">
-                No movies matched these filters.
-              </p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                  {moviesItems.map((item) => (
-                    <PosterCard
-                      key={item.subject_id}
-                      item={item}
-                      onSelect={(i) => openItem(i)}
-                      isSaved={watchlistIds.has(item.subject_id)}
-                      onToggleSave={(i) => void toggleWatchlist(i)}
-                    />
-                  ))}
-                </div>
-                <div className="mt-10 flex justify-center">
+            {moviesSearchQuery ? (
+              <section>
+                <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-3">
+                  <h2 className="text-base font-semibold text-white">
+                    Movie results for &ldquo;{moviesSearchQuery}&rdquo;
+                  </h2>
                   <button
                     type="button"
-                    disabled={moviesLoading}
-                    onClick={() => void loadMovies(moviesPage + 1, moviesFilters, true)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                    onClick={() => {
+                      setMoviesSearchQuery(null);
+                      setMoviesSearchInput('');
+                      setMoviesSearchResults([]);
+                    }}
+                    className="text-xs font-medium text-zinc-400 hover:text-white"
                   >
-                    {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Load More Movies
+                    Back to Movies
                   </button>
                 </div>
+                {moviesSearchLoading ? (
+                  <div className="flex items-center justify-center py-20 text-zinc-400">
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    Searching movies...
+                  </div>
+                ) : moviesSearchError ? (
+                  <p className="py-12 text-center text-sm text-amber-400">{moviesSearchError}</p>
+                ) : moviesSearchResults.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-zinc-500">
+                    No movies found for &ldquo;{moviesSearchQuery}&rdquo;.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    {moviesSearchResults.map((item) => (
+                      <PosterCard
+                        key={item.subject_id}
+                        item={item}
+                        onSelect={(i) => openItem(i)}
+                        isSaved={watchlistIds.has(item.subject_id)}
+                        onToggleSave={(i) => void toggleWatchlist(i)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : (
+              <>
+                {renderFilterBar(moviesFilters, (next) => {
+                  setMoviesFilters(next);
+                  void loadMovies(1, next, false);
+                })}
+
+                {moviesError && <p className="mb-4 text-sm text-amber-400">{moviesError}</p>}
+
+                {moviesLoading && moviesItems.length === 0 ? (
+                  <div className="flex items-center justify-center py-24 text-zinc-400">
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    Loading movies...
+                  </div>
+                ) : moviesItems.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-zinc-500">
+                    No movies matched these filters.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {moviesItems.map((item) => (
+                        <PosterCard
+                          key={item.subject_id}
+                          item={item}
+                          onSelect={(i) => openItem(i)}
+                          isSaved={watchlistIds.has(item.subject_id)}
+                          onToggleSave={(i) => void toggleWatchlist(i)}
+                        />
+                      ))}
+                    </div>
+                    <div className="mt-10 flex justify-center">
+                      <button
+                        type="button"
+                        disabled={moviesLoading}
+                        onClick={() => void loadMovies(moviesPage + 1, moviesFilters, true)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                      >
+                        {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Load More Movies
+                      </button>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
         ) : activeTab === 'tv-series' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
             <div className="mb-4 flex items-baseline justify-between">
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
-                TV Series
-              </h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-white">TV Series</h1>
               <span className="font-mono text-xs tabular-nums text-zinc-500">
-                {seriesItems.length}
-                {seriesTotal > seriesItems.length ? ` of ${seriesTotal.toLocaleString()}` : ''}
+                {seriesSearchQuery
+                  ? `${seriesSearchResults.length} found`
+                  : `${seriesItems.length}${seriesTotal > seriesItems.length ? ` of ${seriesTotal.toLocaleString()}` : ''}`}
               </span>
             </div>
 
-            {renderFilterBar(seriesFilters, (next) => {
-              setSeriesFilters(next);
-              void loadSeries(1, next, false);
-            })}
+            <SearchBar
+              value={seriesSearchInput}
+              onChange={setSeriesSearchInput}
+              onSubmit={(q) => void executeSeriesSearch(q)}
+              onClear={() => {
+                setSeriesSearchQuery(null);
+                setSeriesSearchResults([]);
+                setSeriesSearchError(null);
+              }}
+              onOpenDirect={(item) => openItem(item)}
+              recentSearches={recentSearches}
+              onRemoveRecent={removeRecentSearch}
+              onClearRecents={clearRecentSearches}
+              placeholder="Search TV series by title or paste a MovieBox ID..."
+              filterType="Series"
+              className="mb-5"
+            />
 
-            {seriesError && <p className="mb-4 text-sm text-amber-400">{seriesError}</p>}
-
-            {seriesLoading && seriesItems.length === 0 ? (
-              <div className="flex items-center justify-center py-24 text-zinc-400">
-                <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
-                Loading TV series...
-              </div>
-            ) : seriesItems.length === 0 ? (
-              <p className="py-16 text-center text-sm text-zinc-500">
-                No TV series matched these filters.
-              </p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                  {seriesItems.map((item) => (
-                    <PosterCard
-                      key={item.subject_id}
-                      item={item}
-                      onSelect={(i) => openItem(i)}
-                      isSaved={watchlistIds.has(item.subject_id)}
-                      onToggleSave={(i) => void toggleWatchlist(i)}
-                    />
-                  ))}
-                </div>
-                <div className="mt-10 flex justify-center">
+            {seriesSearchQuery ? (
+              <section>
+                <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-3">
+                  <h2 className="text-base font-semibold text-white">
+                    TV series results for &ldquo;{seriesSearchQuery}&rdquo;
+                  </h2>
                   <button
                     type="button"
-                    disabled={seriesLoading}
-                    onClick={() => void loadSeries(seriesPage + 1, seriesFilters, true)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                    onClick={() => {
+                      setSeriesSearchQuery(null);
+                      setSeriesSearchInput('');
+                      setSeriesSearchResults([]);
+                    }}
+                    className="text-xs font-medium text-zinc-400 hover:text-white"
                   >
-                    {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Load More TV Series
+                    Back to TV Series
                   </button>
                 </div>
+                {seriesSearchLoading ? (
+                  <div className="flex items-center justify-center py-20 text-zinc-400">
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    Searching TV series...
+                  </div>
+                ) : seriesSearchError ? (
+                  <p className="py-12 text-center text-sm text-amber-400">{seriesSearchError}</p>
+                ) : seriesSearchResults.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-zinc-500">
+                    No TV series found for &ldquo;{seriesSearchQuery}&rdquo;.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    {seriesSearchResults.map((item) => (
+                      <PosterCard
+                        key={item.subject_id}
+                        item={item}
+                        onSelect={(i) => openItem(i)}
+                        isSaved={watchlistIds.has(item.subject_id)}
+                        onToggleSave={(i) => void toggleWatchlist(i)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : (
+              <>
+                {renderFilterBar(seriesFilters, (next) => {
+                  setSeriesFilters(next);
+                  void loadSeries(1, next, false);
+                })}
+
+                {seriesError && <p className="mb-4 text-sm text-amber-400">{seriesError}</p>}
+
+                {seriesLoading && seriesItems.length === 0 ? (
+                  <div className="flex items-center justify-center py-24 text-zinc-400">
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    Loading TV series...
+                  </div>
+                ) : seriesItems.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-zinc-500">
+                    No TV series matched these filters.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {seriesItems.map((item) => (
+                        <PosterCard
+                          key={item.subject_id}
+                          item={item}
+                          onSelect={(i) => openItem(i)}
+                          isSaved={watchlistIds.has(item.subject_id)}
+                          onToggleSave={(i) => void toggleWatchlist(i)}
+                        />
+                      ))}
+                    </div>
+                    <div className="mt-10 flex justify-center">
+                      <button
+                        type="button"
+                        disabled={seriesLoading}
+                        onClick={() => void loadSeries(seriesPage + 1, seriesFilters, true)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                      >
+                        {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Load More TV Series
+                      </button>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
         ) : activeTab === 'mylist' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-            <h1 className="mb-6 font-display text-2xl font-semibold tracking-tight text-white">
-              My List
-            </h1>
+            <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">My List</h1>
             {!user ? (
               <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#0F1116] p-8 text-center">
                 <Bookmark className="mx-auto h-7 w-7 text-indigo-400" />
-                <h2 className="mt-3 font-display text-lg font-semibold text-white">
-                  Sync across devices
-                </h2>
+                <h2 className="mt-3 text-lg font-semibold text-white">Sync across devices</h2>
                 <p className="mt-2 text-sm text-zinc-400">
                   Sign in with Google to keep your saved movies, TV series, and exact resume
                   timestamps synced everywhere.
@@ -793,13 +979,11 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <>
+              <div className="space-y-10">
                 {renderContinueSection()}
                 <section>
-                  <div className="mb-4 flex items-baseline justify-between">
-                    <h2 className="font-display text-base font-semibold tracking-tight text-white">
-                      Saved Titles
-                    </h2>
+                  <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
+                    <h2 className="text-lg font-semibold tracking-tight text-white">Saved Titles</h2>
                     <span className="font-mono text-[11px] tabular-nums text-zinc-500">
                       {watchlist.length} saved
                     </span>
@@ -839,7 +1023,7 @@ export default function App() {
                     </div>
                   )}
                 </section>
-              </>
+              </div>
             )}
           </div>
         ) : (
@@ -847,36 +1031,42 @@ export default function App() {
             heroItems={heroItems}
             trendingMovies={trendingMovies}
             latestMovies={latestMovies}
-            extraSections={homeData?.sections ?? []}
+            trendingSeries={trendingSeries}
+            latestSeries={latestSeries}
             loading={homeLoading}
-            trendingLoading={trendingLoading}
-            latestLoading={latestLoading}
+            trendingMoviesLoading={trendingMoviesLoading}
+            latestMoviesLoading={latestMoviesLoading}
+            trendingSeriesLoading={trendingSeriesLoading}
+            latestSeriesLoading={latestSeriesLoading}
+            autoScrollEnabled={prefs.autoScrollHero}
             error={homeError}
             onRetry={() => void loadHomeDashboard()}
             onPlay={(item) => openItem(item)}
             watchlistIds={watchlistIds}
             onToggleSave={(item) => void toggleWatchlist(item)}
-            onBrowseTrending={() => {
-              const next: Required<CatalogFilters> = { ...DEFAULT_FILTERS, sort: 'HOTTEST' };
+            onBrowseMovies={(sort) => {
+              const next: Required<CatalogFilters> = { ...DEFAULT_FILTERS, sort };
               setMoviesFilters(next);
+              setMoviesSearchQuery(null);
               setMoviesItems([]);
               handleTabChange('movies');
               void loadMovies(1, next, false);
             }}
-            onBrowseLatest={() => {
-              const next: Required<CatalogFilters> = { ...DEFAULT_FILTERS, sort: 'LATEST' };
-              setMoviesFilters(next);
-              setMoviesItems([]);
-              handleTabChange('movies');
-              void loadMovies(1, next, false);
+            onBrowseSeries={(sort) => {
+              const next: Required<CatalogFilters> = { ...DEFAULT_FILTERS, sort };
+              setSeriesFilters(next);
+              setSeriesSearchQuery(null);
+              setSeriesItems([]);
+              handleTabChange('tv-series');
+              void loadSeries(1, next, false);
             }}
             continueSection={renderContinueSection()}
             searchInput={searchInput}
             onSearchInputChange={setSearchInput}
-            suggestions={suggestions}
-            showSuggestions={showSuggestions}
-            onShowSuggestionsChange={setShowSuggestions}
-            onExecuteSearch={(raw) => void executeSearch(raw)}
+            onExecuteSearch={(raw) => void executeHomeSearch(raw)}
+            recentSearches={recentSearches}
+            onRemoveRecent={removeRecentSearch}
+            onClearRecents={clearRecentSearches}
             searchQuery={searchQuery}
             searchResults={searchResults}
             searchLoading={searchLoading}
@@ -884,26 +1074,40 @@ export default function App() {
             onClearSearch={() => {
               setSearchQuery(null);
               setSearchInput('');
-              setSuggestions([]);
+              setSearchResults([]);
             }}
-            searchBoxRef={searchBoxRef}
           />
         )}
       </main>
 
-      {/* Subtle Minimal Footer with tucked-away API Tester */}
+      {/* Footer */}
       <footer className="border-t border-white/[0.06] py-5">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
           <span>MovieBox</span>
-          <button
-            type="button"
-            onClick={() => handleTabChange(activeTab === 'tester' ? 'home' : 'tester')}
-            className="text-zinc-500 transition-colors hover:text-zinc-200"
-          >
-            {activeTab === 'tester' ? 'Back to Home' : 'API Inspector'}
-          </button>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="text-zinc-500 transition-colors hover:text-zinc-200"
+            >
+              Profile Settings
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabChange(activeTab === 'tester' ? 'home' : 'tester')}
+              className="text-zinc-500 transition-colors hover:text-zinc-200"
+            >
+              {activeTab === 'tester' ? 'Back to Home' : 'API Inspector'}
+            </button>
+          </div>
         </div>
       </footer>
+
+      <ProfileSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenMyList={() => handleTabChange('mylist')}
+      />
     </div>
   );
 }
