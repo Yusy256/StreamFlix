@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<!-- saved from url=(0037)https://developer.yocinema.dpdns.org/ -->
+<html lang="en" crxlauncher-bridged="" crxlauncher="" data-theme="dark"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d14">
+  <title>API Docs · YOCINEMA</title>
+  <meta name="description" content="YOCINEMA API reference — authentication, movie &amp; series endpoints, streaming, images, rate limits and error codes. Copy-paste examples in cURL, JavaScript, Node.js, Python and PHP.">
+  <script>(function(){var t=localStorage.getItem('yc-theme');if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t);})();</script>
+  <script src="./API Docs · YOCINEMA_files/saved_resource"></script><style></style>
+  <link rel="stylesheet" href="./API Docs · YOCINEMA_files/all.min.css">
+  <link href="./API Docs · YOCINEMA_files/css2" rel="stylesheet">
+  <style>
+    :root,[data-theme="dark"]{color-scheme:dark;--bg:#0b0d14;--surface:#141824;--surface-2:#1c2131;--fg:#ecedf0;--fg-muted:#9ba1ad;--fg-soft:#6b7280;--border:rgba(255,255,255,.08);--brand:#7879f1;--brand-2:#5d5fef;--brand-soft:rgba(120,121,241,.14);--success:#22c55e;--nav:rgba(11,13,20,.75);--scroll:#232733}
+    [data-theme="light"]{color-scheme:light;--bg:#f4f5f9;--surface:#fff;--surface-2:#f8f9fc;--fg:#2b2f3a;--fg-muted:#6b7280;--fg-soft:#9aa0ac;--border:#e6e8ef;--brand:#5d5fef;--brand-2:#7879f1;--brand-soft:#eef0ff;--success:#16a34a;--nav:rgba(255,255,255,.85);--scroll:#d5d8e2}
+    *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{background:var(--bg);color:var(--fg);font-family:'Nunito',system-ui,sans-serif;font-weight:600;margin:0;overflow-x:hidden}
+    ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:8px}
+    .mono{font-family:'JetBrains Mono',monospace}
+    .brand-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;display:grid;place-items:center;font-weight:900;font-size:16px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.55rem 1rem;border-radius:10px;font-weight:800;font-size:13px;border:1px solid transparent;cursor:pointer;text-decoration:none;font-family:inherit;transition:all .18s;white-space:nowrap}
+    .btn:hover:not(:disabled){transform:translateY(-1px)}.btn:active:not(:disabled){transform:scale(.97)}
+    .btn-primary{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;box-shadow:0 8px 22px -10px rgba(93,95,239,.55)}
+    .btn-primary:hover{box-shadow:0 12px 28px -10px rgba(93,95,239,.75)}
+    .btn-outline{background:transparent;color:var(--fg);border-color:var(--border)}.btn-outline:hover{background:var(--surface-2);border-color:var(--brand)}
+    .btn-ghost{background:transparent;color:var(--fg-muted)}.btn-ghost:hover{color:var(--fg);background:var(--surface-2)}
+    .btn-icon{width:38px;height:38px;padding:0;border-radius:10px;background:var(--surface);border:1px solid var(--border);color:var(--fg-muted);display:inline-grid;place-items:center;cursor:pointer;flex-shrink:0;transition:all .15s}.btn-icon:hover{color:var(--brand);border-color:var(--brand)}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.5rem;transition:border-color .2s,box-shadow .2s}
+    .card-hover:hover{border-color:var(--brand);box-shadow:0 14px 32px -18px rgba(93,95,239,.3)}
+    .code{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:1rem;padding-top:2.5rem;font-family:'JetBrains Mono',monospace;font-size:12.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;position:relative;color:var(--fg)}
+    .code pre{margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:inherit;color:inherit}
+    .copy{position:absolute;top:.5rem;right:.5rem;cursor:pointer;font-size:11px;font-weight:800;padding:.35rem .65rem;border-radius:7px;background:var(--surface);border:1px solid var(--border);color:var(--fg-muted);transition:all .15s;font-family:inherit;display:inline-flex;align-items:center;gap:.35rem;z-index:2}
+    .copy:hover{color:var(--brand);border-color:var(--brand)}
+    .m{display:inline-block;padding:.15rem .55rem;border-radius:6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
+    .m-get{background:rgba(34,197,94,.14);color:#22c55e}.m-post{background:rgba(59,130,246,.14);color:#3b82f6}.m-put{background:rgba(245,158,11,.14);color:#f59e0b}.m-del{background:rgba(239,68,68,.14);color:#ef4444}.m-head{background:var(--brand-soft);color:var(--brand)}
+    .doc-nav a{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:8px;font-size:13px;color:var(--fg-muted);text-decoration:none;font-weight:700;transition:all .12s}
+    .doc-nav a i{width:14px;text-align:center;font-size:11px;opacity:.6}
+    .doc-nav a:hover{background:var(--surface-2);color:var(--fg)}.doc-nav a.active{background:var(--brand-soft);color:var(--brand)}
+    .doc-nav a.active i{opacity:1}
+    .doc-nav .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg-soft);font-weight:900;margin:1rem .75rem .35rem;}
+    .doc-nav .grp:first-child{margin-top:0}
+    .ep{border:1px solid var(--border);border-radius:12px;padding:1rem 1.1rem;margin-bottom:.9rem;background:var(--surface);transition:border-color .15s,transform .15s}
+    .ep:hover{border-color:var(--brand)}
+    .ep-head{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+    .ep-auth{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--fg-soft);border:1px solid var(--border);border-radius:6px;padding:.1rem .4rem}
+    .ep-auth.open{color:var(--success);border-color:var(--success)}
+    .tab{padding:.4rem .85rem;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;color:var(--fg-muted);background:transparent;border:none;font-family:inherit;transition:all .15s;white-space:nowrap}
+    .tab.active{background:var(--brand-soft);color:var(--brand)}
+    .tab:hover:not(.active){color:var(--fg)}
+    .tabbar{display:flex;gap:.15rem;overflow-x:auto;padding-bottom:.2rem;margin-bottom:.35rem}
+    .chip{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .7rem;border-radius:999px;font-size:12px;font-weight:800;background:var(--brand-soft);color:var(--brand)}
+    .nav{background:var(--nav);backdrop-filter:blur(18px);border-bottom:1px solid var(--border);position:fixed;top:0;left:0;right:0;z-index:50;padding-top:env(safe-area-inset-top,0px)}
+    .link-muted{color:var(--fg-soft);text-decoration:none;transition:color .15s}.link-muted:hover{color:var(--brand)}
+    footer.foot{border-top:1px solid var(--border);background:var(--surface);color:var(--fg-soft);text-align:center;padding:1.5rem 1rem;font-size:13px;padding-bottom:calc(1.5rem + env(safe-area-inset-bottom,0px))}
+    #docsSide{display:none}
+    @media(min-width:1024px){#docsSide{display:block}}
+    #docsSide.open{display:block;position:fixed;top:0;left:0;right:0;bottom:0;z-index:40;background:var(--bg);padding:1.25rem;overflow-y:auto;padding-top:calc(64px + 1rem)}
+    #docsSearch{width:100%;padding:.55rem .85rem .55rem 2rem;background:var(--surface);border:1px solid var(--border);border-radius:9px;color:var(--fg);font-size:13px;outline:none;font-family:inherit;font-weight:600;margin-bottom:.75rem}
+    #docsSearch:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+    .search-wrap{position:relative}
+    .search-wrap i{position:absolute;left:.7rem;top:.75rem;color:var(--fg-soft);font-size:12px;pointer-events:none}
+    #toastStack{position:fixed;top:80px;right:16px;z-index:120;display:flex;flex-direction:column;gap:.5rem;pointer-events:none}
+    .toast{pointer-events:auto;padding:.6rem 1rem;border-radius:10px;font-size:13px;font-weight:700;background:var(--surface);color:var(--success);border:1px solid var(--success);box-shadow:0 20px 50px -12px rgba(0,0,0,.3);display:flex;gap:.5rem;align-items:center;opacity:0;transform:translateX(10px);transition:all .2s}
+    .toast.show{opacity:1;transform:none}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    section{animation:fadeUp .5s cubic-bezier(.2,.7,.2,1) both}
+    h1,h2,.font-black{text-wrap:balance}
+    p,.text-sm,.text-lg{text-wrap:pretty}
+    .ep p,.card p,table.ptable td,table.ptable th,table td,table th{overflow-wrap:anywhere}
+    code,.mono{overflow-wrap:anywhere;word-break:break-word}
+    .ep-head{min-width:0}
+    .ep-head code.mono{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+    table.ptable td:first-child{white-space:normal;overflow-wrap:anywhere}
+    @media (max-width:640px){
+      .ep-head code.mono{flex-basis:100%;display:inline-block}
+    }
+    @media (max-width:480px){
+      h1.text-4xl{font-size:1.65rem}
+      h2.text-2xl{font-size:1.25rem}
+      .card{padding:1.1rem}
+      .ep{padding:.85rem .9rem}
+      .code{font-size:11.5px;padding:.85rem}
+      table.ptable{font-size:11.5px}
+      table.ptable td,table.ptable th{padding:.45rem .4rem}
+    }
+    .card,.ep{position:relative}
+    .card-hover::after{content:"";position:absolute;inset:0 0 auto 0;height:2px;border-radius:14px 14px 0 0;background:linear-gradient(90deg,var(--brand),var(--brand-2));opacity:0;transition:opacity .25s}
+    .card-hover:hover::after{opacity:1}
+    ::selection{background:var(--brand);color:#fff}
+    table.ptable{width:100%;border-collapse:collapse;font-size:12.5px}
+    table.ptable th{text-align:left;color:var(--fg-soft);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:.5rem .6rem;border-bottom:1px solid var(--border)}
+    table.ptable td{padding:.55rem .6rem;border-bottom:1px solid var(--border);color:var(--fg-muted);vertical-align:top}
+    table.ptable td:first-child{color:var(--brand);font-family:'JetBrains Mono',monospace;font-weight:600;white-space:nowrap}
+    table.ptable tr:last-child td{border-bottom:none}
+    .req{color:#ef4444;font-size:10px;font-weight:900;text-transform:uppercase;margin-left:.3rem}
+    .opt{color:var(--fg-soft);font-size:10px;font-weight:800;text-transform:uppercase;margin-left:.3rem}
+    .step{display:flex;gap:.85rem}
+    .step-num{flex-shrink:0;width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-weight:900;font-size:13px}
+    .step-line{width:1px;flex:1;background:var(--border);margin:.3rem auto}
+  </style>
+<link rel="icon" href="./API Docs · YOCINEMA_files/yocinema-monogram.png"><link rel="apple-touch-icon" href="./API Docs · YOCINEMA_files/yocinema-monogram.png"><link rel="canonical" href="https://developer.yocinema.dpdns.org/"><meta property="og:type" content="website"><meta property="og:url" content="https://developer.yocinema.dpdns.org/"><meta property="og:image" content="https://yocinema.dpdns.org/images/yocinema-monogram.png"><meta property="og:image:alt" content="YOCINEMA cinematic monogram"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://yocinema.dpdns.org/images/yocinema-monogram.png"><style>.brand-mark img{display:block;object-fit:contain}.brand-mark{overflow:hidden}.card,.ep{box-shadow:0 18px 44px -38px var(--brand)}.btn:focus-visible,.btn-icon:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}</style><style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mx-auto{margin-left:auto;margin-right:auto}.mb-1{margin-bottom:0.25rem}.mb-10{margin-bottom:2.5rem}.mb-12{margin-bottom:3rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mb-4{margin-bottom:1rem}.ml-1{margin-left:0.25rem}.mr-1{margin-right:0.25rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.mt-6{margin-top:1.5rem}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-16{height:4rem}.w-16{width:4rem}.w-full{width:100%}.min-w-0{min-width:0px}.max-w-7xl{max-width:80rem}.shrink-0{flex-shrink:0}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-between{justify-content:space-between}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-8{gap:2rem}.space-y-0 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0px * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0px * var(--tw-space-y-reverse))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.self-start{align-self:flex-start}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.border-b{border-bottom-width:1px}.\!p-0{padding:0px !important}.\!p-4{padding:1rem !important}.p-3{padding:0.75rem}.px-4{padding-left:1rem;padding-right:1rem}.pb-16{padding-bottom:4rem}.pb-6{padding-bottom:1.5rem}.pt-24{padding-top:6rem}.text-2xl{font-size:1.5rem;line-height:2rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.font-black{font-weight:900}.font-bold{font-weight:700}.tracking-tight{letter-spacing:-0.025em}.no-underline{-webkit-text-decoration-line:none;text-decoration-line:none}@media (min-width: 640px){.sm\:inline{display:inline}.sm\:inline-flex{display:inline-flex}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}}@media (min-width: 768px){.md\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.md\:px-6{padding-left:1.5rem;padding-right:1.5rem}}@media (min-width: 1024px){.lg\:sticky{position:sticky}.lg\:top-24{top:6rem}.lg\:hidden{display:none}.lg\:grid-cols-\[250px_minmax\(0\2c 1fr\)\]{grid-template-columns:250px minmax(0,1fr)}}</style></head>
+<body>
+  <nav class="nav">
+    <div class="max-w-7xl mx-auto px-4 md:px-6 h-16 flex items-center justify-between">
+      <a href="https://developer.yocinema.dpdns.org/" class="flex items-center gap-2.5 no-underline min-w-0" style="color:var(--fg)">
+        <div class="brand-mark"><img src="./API Docs · YOCINEMA_files/yocinema-monogram.png" alt="YOCINEMA" width="24" height="24"></div><span class="font-black text-lg truncate">YOCINEMA</span>
+        <span class="chip ml-1 hidden sm:inline-flex">Docs</span>
+      </a>
+      <div class="flex items-center gap-2">
+        <button class="btn-icon lg:hidden" onclick="toggleSide()" aria-label="Toggle sections"><i id="sideIcon" class="fas fa-list"></i></button>
+        <button class="btn-icon" onclick="ycTheme()" aria-label="Toggle theme"><i id="themeIcon" class="fas fa-moon"></i></button>
+        <a href="https://dash.yocinema.dpdns.org/" id="navDash" class="btn btn-outline text-sm hidden sm:inline-flex"><i class="fas fa-gauge-high"></i> Dashboard</a>
+        <a href="https://developer.yocinema.dpdns.org/login" id="navCta" class="btn btn-primary text-sm"><i class="fas fa-key"></i><span class="hidden sm:inline">Get Key</span></a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-7xl mx-auto px-4 md:px-6 pt-24 pb-16 grid lg:grid-cols-[250px_minmax(0,1fr)] gap-8">
+    <aside id="docsSide" class="doc-nav lg:sticky lg:top-24 self-start" style="max-height:calc(100vh - 6rem);overflow-y:auto">
+      <div class="search-wrap"><i class="fas fa-search"></i><input id="docsSearch" placeholder="Filter sections…" autocomplete="off"></div>
+
+      <div class="grp">Get started</div>
+      <a href="https://developer.yocinema.dpdns.org/#intro" data-label="Introduction" class=""><i class="fas fa-book-open"></i> Introduction</a>
+      <a href="https://developer.yocinema.dpdns.org/#quickstart" data-label="Quickstart" class=""><i class="fas fa-rocket"></i> Quickstart</a>
+      <a href="https://developer.yocinema.dpdns.org/#auth" data-label="Authentication" class=""><i class="fas fa-lock"></i> Authentication</a>
+      <a href="https://developer.yocinema.dpdns.org/#architecture" data-label="App architecture" class=""><i class="fas fa-sitemap"></i> App architecture</a>
+      <a href="https://developer.yocinema.dpdns.org/#envelope" data-label="Response envelope" class=""><i class="fas fa-box"></i> Response envelope</a>
+      <a href="https://developer.yocinema.dpdns.org/#nesting" data-label="Nested data" class=""><i class="fas fa-diagram-project"></i> Fetching nested data</a>
+
+      <div class="grp">Movies &amp; series</div>
+      <a href="https://developer.yocinema.dpdns.org/#movies-list" data-label="List movies" class=""><i class="fas fa-list"></i> List movies</a>
+      <a href="https://developer.yocinema.dpdns.org/#movies-get" data-label="Get a movie" class=""><i class="fas fa-film"></i> Get a movie</a>
+      <a href="https://developer.yocinema.dpdns.org/#facets" data-label="Facets" class=""><i class="fas fa-sliders"></i> Facets</a>
+      <a href="https://developer.yocinema.dpdns.org/#related" data-label="Related" class=""><i class="fas fa-link"></i> Related</a>
+      <a href="https://developer.yocinema.dpdns.org/#cast-detail" data-label="Cast details" class=""><i class="fas fa-user"></i> Cast details</a>
+      <a href="https://developer.yocinema.dpdns.org/#public" data-label="Public feed" class=""><i class="fas fa-globe"></i> Public feed (no key)</a>
+
+      <div class="grp">Episodes</div>
+      <a href="https://developer.yocinema.dpdns.org/#episodes-list" data-label="List episodes" class=""><i class="fas fa-layer-group"></i> List episodes</a>
+      <a href="https://developer.yocinema.dpdns.org/#episodes-get" data-label="Get an episode" class=""><i class="fas fa-clapperboard"></i> Get an episode</a>
+
+      <div class="grp">Streaming</div>
+      <a href="https://developer.yocinema.dpdns.org/#stream-url" data-label="Get a stream URL" class=""><i class="fas fa-link"></i> Get a stream URL</a>
+      <a href="https://developer.yocinema.dpdns.org/#play-stream" data-label="Play stream" class=""><i class="fas fa-play"></i> Play stream</a>
+      <a href="https://developer.yocinema.dpdns.org/#download" data-label="Download" class=""><i class="fas fa-download"></i> Download</a>
+      <a href="https://developer.yocinema.dpdns.org/#streaming-guide" data-label="Playback guide" class=""><i class="fas fa-tv"></i> Playback guide</a>
+      <a href="https://developer.yocinema.dpdns.org/#downloads-guide" data-label="Building reliable downloads" class=""><i class="fas fa-cloud-arrow-down"></i> Reliable downloads</a>
+
+      <div class="grp">Other</div>
+      <a href="https://developer.yocinema.dpdns.org/#images" data-label="Images" class=""><i class="fas fa-image"></i> Images</a>
+      <a href="https://developer.yocinema.dpdns.org/#meta" data-label="Meta endpoints" class=""><i class="fas fa-list-ul"></i> Meta endpoints</a>
+      <a href="https://developer.yocinema.dpdns.org/#limits" data-label="Rate limits" class=""><i class="fas fa-gauge-high"></i> Rate limits</a>
+      <a href="https://developer.yocinema.dpdns.org/#errors" data-label="Error codes" class="active"><i class="fas fa-circle-exclamation"></i> Error codes</a>
+      <a href="https://developer.yocinema.dpdns.org/#troubleshooting" data-label="Troubleshooting" class=""><i class="fas fa-triangle-exclamation"></i> Troubleshooting</a>
+      <a href="https://dash.yocinema.dpdns.org/" class="mt-3" style="color:var(--brand)"><i class="fas fa-arrow-right"></i> Try the playground</a>
+    </aside>
+
+    <main class="min-w-0">
+      <section id="intro" class="mb-12">
+        <div class="chip mb-3"><i class="fas fa-code"></i> v1 · Stable</div>
+        <h1 class="text-4xl font-black tracking-tight">API Reference</h1>
+        <p class="text-lg mt-2" style="color:var(--fg-muted)">YOCINEMA gives developers a clean REST API for Luganda‑translated movies and series — metadata, images, and secure streaming — so you can build a real streaming app or website without hosting a single video file yourself. Base URL:</p>
+        <div class="code mt-3"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>https://api.yocinema.cc.cd/api/v1</div>
+        <div class="grid md:grid-cols-3 gap-3 mt-6">
+          <div class="card card-hover"><i class="fas fa-bolt text-xl mb-2" style="color:var(--brand)"></i><div class="font-black">Fast setup</div><p class="text-sm mt-1" style="color:var(--fg-muted)">Sign in, grab a key, make your first request in under 30 seconds.</p></div>
+          <div class="card card-hover"><i class="fas fa-shield-halved text-xl mb-2" style="color:var(--brand)"></i><div class="font-black">Built‑in delivery</div><p class="text-sm mt-1" style="color:var(--fg-muted)">Every stream and download runs through YOCINEMA's own delivery layer, so playback, seeking, and download links behave the same reliable way for every title.</p></div>
+          <div class="card card-hover"><i class="fas fa-terminal text-xl mb-2" style="color:var(--brand)"></i><div class="font-black">Live playground</div><p class="text-sm mt-1" style="color:var(--fg-muted)">Test every endpoint from your dashboard with your real key before you write a line of code.</p></div>
+        </div>
+      </section>
+
+      <section id="quickstart" class="mb-12">
+        <h2 class="text-2xl font-black mb-4"><i class="fas fa-rocket mr-1" style="color:var(--brand)"></i> Quickstart</h2>
+        <div class="space-y-0">
+          <div class="step">
+            <div class="flex flex-col items-center"><div class="step-num">1</div><div class="step-line"></div></div>
+            <div class="pb-6 min-w-0">
+              <div class="font-black">Create an API key</div>
+              <p class="text-sm mt-1" style="color:var(--fg-muted)">Sign in to your <a href="https://dash.yocinema.dpdns.org/" style="color:var(--brand)">dashboard</a> and generate a key. Keys look like <code class="mono" style="color:var(--brand)">YOC_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</code>.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="flex flex-col items-center"><div class="step-num">2</div><div class="step-line"></div></div>
+            <div class="pb-6 min-w-0">
+              <div class="font-black">Make your first request</div>
+              <p class="text-sm mt-1" style="color:var(--fg-muted)">Send it in the <code class="mono" style="color:var(--brand)">X-API-Key</code> header on every request.</p>
+              <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>curl https://api.yocinema.cc.cd/api/v1/movies?limit=5 \
+  -H "X-API-Key: YOC_your_key_here"</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="flex flex-col items-center"><div class="step-num">3</div><div class="step-line"></div></div>
+            <div class="pb-6 min-w-0">
+              <div class="font-black">Read the response</div>
+              <p class="text-sm mt-1" style="color:var(--fg-muted)">Every response comes back in the same <a href="https://developer.yocinema.dpdns.org/#envelope" style="color:var(--brand)">envelope</a>, with your data inside <code class="mono" style="color:var(--brand)">data</code>.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="flex flex-col items-center"><div class="step-num">4</div></div>
+            <div class="min-w-0">
+              <div class="font-black">Play a video</div>
+              <p class="text-sm mt-1" style="color:var(--fg-muted)">Fetch a <a href="https://developer.yocinema.dpdns.org/#stream-url" style="color:var(--brand)">stream URL</a> for a movie and drop it straight into an HTML5 <code>&lt;video&gt;</code> tag, ExoPlayer, or AVPlayer. See the <a href="https://developer.yocinema.dpdns.org/#streaming-guide" style="color:var(--brand)">playback guide</a>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="auth" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-lock mr-1" style="color:var(--brand)"></i> Authentication</h2>
+        <p style="color:var(--fg-muted)">Almost every endpoint requires an API key. Pass it in the <code class="mono" style="color:var(--brand)">X-API-Key</code> header, or as a Bearer token in <code class="mono" style="color:var(--brand)">Authorization</code>. Get a key from your <a href="https://dash.yocinema.dpdns.org/" style="color:var(--brand)">dashboard</a> — free tier included.</p>
+        <div class="snippet mt-4" data-key="auth"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl https://api.yocinema.cc.cd/api/v1/movies \
+  -H "X-API-Key: YOC_your_api_key"
+
+# or with a Bearer token
+curl https://api.yocinema.cc.cd/api/v1/movies \
+  -H "Authorization: Bearer YOC_your_api_key"</pre></div></div>
+        <div class="grid sm:grid-cols-2 gap-3 mt-4">
+          <div class="card !p-4"><div class="font-black text-sm flex items-center gap-2"><i class="fas fa-check-circle" style="color:var(--success)"></i> Do</div><p class="text-sm mt-1" style="color:var(--fg-muted)">Keep your key on the server for web apps. Read it from an environment variable, never commit it.</p></div>
+          <div class="card !p-4"><div class="font-black text-sm flex items-center gap-2"><i class="fas fa-xmark-circle" style="color:#ef4444"></i> Don't</div><p class="text-sm mt-1" style="color:var(--fg-muted)">Don't ship your key inside a public frontend bundle or a mobile app's plaintext strings — proxy requests through your own backend instead.</p></div>
+        </div>
+        <div class="card mt-4 !p-4" style="border-color:var(--brand)">
+          <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-circle-info" style="color:var(--brand)"></i> This key is not your app's user login</div>
+          <p class="text-sm mt-1" style="color:var(--fg-muted)">The <code class="mono" style="color:var(--brand)">X-API-Key</code> identifies <strong>your app/project</strong> to us — it has nothing to do with how <em>your own users</em> sign into <em>your</em> app. Your end-users log in however you've already built it (email/password, Google, Apple, whatever) against <strong>your own</strong> backend and user database. We never see or care who your individual users are — one API key covers your whole app, all your users included. See <a href="https://developer.yocinema.dpdns.org/#architecture" style="color:var(--brand)">App architecture</a> for exactly where each piece lives.</p>
+        </div>
+      </section>
+
+      <section id="architecture" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-sitemap mr-1" style="color:var(--brand)"></i> App architecture</h2>
+        <p style="color:var(--fg-muted)">This is the shape every app built on this API should follow — the same shape our own app uses. Two separate auth systems, two separate jobs, never mixed:</p>
+        <div class="grid sm:grid-cols-2 gap-3 mt-4">
+          <div class="card !p-4">
+            <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-user-lock" style="color:var(--brand)"></i> Your user auth</div>
+            <p class="text-sm mt-1" style="color:var(--fg-muted)">Entirely yours. Email/password, Google/Apple sign-in, whatever you already use. Lives in your own backend + database. We are not involved anywhere in this.</p>
+          </div>
+          <div class="card !p-4">
+            <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-key" style="color:var(--brand)"></i> Your YOCINEMA API key</div>
+            <p class="text-sm mt-1" style="color:var(--fg-muted)">One key for your whole app, kept server-side only. It's what lets <strong>your backend</strong> ask <strong>us</strong> for movie data and stream URLs on behalf of whichever of your users is currently asking.</p>
+          </div>
+        </div>
+        <p class="text-sm mt-4" style="color:var(--fg-muted)">Concretely, a request should flow like this — your app never talks to <span class="mono">api.yocinema.cc.cd</span> directly:</p>
+        <div class="code mt-3" style="color:var(--fg)">Your mobile app / website
+    │  (your own session/JWT — your auth, not ours)
+    ▼
+Your backend
+    │  (attaches YOUR X-API-Key server-side, calls us)
+    ▼
+YOCINEMA API  →  returns movie data, or a play/stream URL
+    │
+    ▼
+Your app plays/downloads directly from the returned stream URL</div>
+        <p class="text-sm mt-3" style="color:var(--fg-muted)">For movie <em>data</em> (lists, details, search), proxy every call through your backend — that's the only place your key ever needs to exist. For <em>streaming</em>, your backend calls <a href="https://developer.yocinema.dpdns.org/#play-stream" style="color:var(--brand)">Play stream</a> or <a href="https://developer.yocinema.dpdns.org/#stream-url" style="color:var(--brand)">Get a stream URL</a> and hands the resulting URL to your player — the player then talks to that URL directly, it doesn't need your API key at all for that part.</p>
+        <div class="card mt-4 !p-4" style="border-color:#f59e0b">
+          <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-gauge-high" style="color:#f59e0b"></i> Why streaming should feel fast</div>
+          <p class="text-sm mt-1" style="color:var(--fg-muted)">Play/stream URLs respond with an HTTP <span class="mono">302</span> redirect to our CDN edge (Cloudflare), not directly to origin storage — this puts the actual video bytes on servers close to your users instead of round-tripping through our API region every time. <strong>Make sure your HTTP client and player follow redirects</strong> — most video players (ExoPlayer, AVPlayer, hls.js, native <span class="mono">&lt;video&gt;</span>) and HTTP libraries (OkHttp, Axios, fetch) do this automatically with zero config. If you've built a custom byte-proxy in front of the player instead of pointing it at our URL directly, that's the one case where you need to explicitly follow the <span class="mono">Location</span> header yourself — see <a href="https://developer.yocinema.dpdns.org/#troubleshooting" style="color:var(--brand)">Troubleshooting</a> if playback seems to stall or fail specifically on the redirect.</p>
+        </div>
+      </section>
+
+      <section id="envelope" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-box mr-1" style="color:var(--brand)"></i> Response envelope</h2>
+        <p style="color:var(--fg-muted)">Every JSON response is wrapped the same way, so you can write one parser for the whole API:</p>
+        <div class="code mt-3"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "api": "YOCINEMA",
+  "version": "v1",
+  "creator": "Jelio Starr Dev",
+  "success": true,
+  "data": { ... },
+  "timestamp": "2026-07-20T08:54:34.934Z"
+}</div>
+        <p class="text-sm mt-3" style="color:var(--fg-muted)">On failure, <code class="mono" style="color:var(--brand)">success</code> is omitted or <code>false</code> and an <code class="mono" style="color:var(--brand)">error</code> string explains what went wrong — see <a href="https://developer.yocinema.dpdns.org/#errors" style="color:var(--brand)">error codes</a>.</p>
+        <div class="card mt-4 !p-4">
+          <div class="font-black text-sm">Pagination</div>
+          <p class="text-sm mt-1" style="color:var(--fg-muted)">List endpoints nest a <code class="mono" style="color:var(--brand)">pagination</code> object next to the results:</p>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>"pagination": { "page": 1, "limit": 24, "total": 27, "totalPages": 2 }</div>
+        </div>
+        <div class="card mt-4 !p-4" style="border-color:#ef4444">
+          <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-triangle-exclamation" style="color:#ef4444"></i> The #1 fetch bug we see</div>
+          <p class="text-sm mt-1" style="color:var(--fg-muted)">Every field lives under <code class="mono" style="color:var(--brand)">data</code>, always — including on responses where it'd be easy to assume otherwise. Reading a field off the root object instead of <code class="mono">response.data.field</code> is the single most common integration bug reported to us. Write one small unwrap helper and reuse it everywhere rather than destructuring the root response ad hoc in each call site.</p>
+        </div>
+      </section>
+
+      <section id="nesting" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-diagram-project mr-1" style="color:var(--brand)"></i> Fetching nested data</h2>
+        <p style="color:var(--fg-muted)">A movie's <code class="mono" style="color:var(--brand)">data</code> object nests differently depending on whether it's a movie or a series — check <code class="mono" style="color:var(--brand)">type</code> first, then walk accordingly:</p>
+        <div class="code mt-3"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "_id": "665f1a2b3c4d5e6f7a8b9c0d",
+  "title": "Example Series",
+  "type": "series",
+  "cast": [
+    { "name": "Actor Name", "role": "cast", "character": "Character Name" },
+    { "name": "Director Name", "role": "director" }
+  ],
+  "seasons": [
+    {
+      "seasonNumber": 1,
+      "episodes": [
+        { "_id": "...", "episodeNumber": 1, "title": "Pilot", "duration": 1380 },
+        { "_id": "...", "episodeNumber": 2, "title": "...", "duration": 1420 }
+      ]
+    }
+  ]
+}</div>
+        <ul class="text-sm mt-3 space-y-2" style="color:var(--fg-muted)">
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <strong>Movies</strong> (<span class="mono">type: "movie"</span>) have no <span class="mono">seasons</span> array at all — go straight to <a href="https://developer.yocinema.dpdns.org/#play-stream" style="color:var(--brand)">Play stream</a>/<a href="https://developer.yocinema.dpdns.org/#download" style="color:var(--brand)">Download</a> with just the movie ID.</li>
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <strong>Series</strong> (<span class="mono">type: "series"</span>) nest <span class="mono">seasons[].episodes[]</span> — you need both the season and episode number (or the episode's own <span class="mono">_id</span>, see <a href="https://developer.yocinema.dpdns.org/#episodes-get" style="color:var(--brand)">Get an episode</a>) to stream a specific episode, not just the parent movie ID.</li>
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <span class="mono">cast[]</span> is one flat array for everyone in the credits — filter on <span class="mono">role</span> client-side (<span class="mono">"cast"</span>, <span class="mono">"director"</span>, <span class="mono">"writer"</span>, <span class="mono">"producer"</span>) rather than expecting separate arrays per role.</li>
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> Don't assume every episode has every field — a freshly-added episode can have a title before its duration/still image finish processing. Always fall back gracefully rather than crashing on a missing key.</li>
+        </ul>
+      </section>
+
+      <section id="movies-list" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-list mr-1" style="color:var(--brand)"></i> List movies &amp; series</h2>
+        <p style="color:var(--fg-muted)">Browse and filter the full catalog. Use this to build a home page, a genre grid, or a search bar.</p>
+        <div class="ep mt-3">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies</code><span class="ep-auth">Requires key</span></div>
+          <table class="ptable mt-3">
+            <tbody><tr><th>Param</th><th>Description</th></tr>
+            <tr><td>page</td><td>Page number <span class="opt">optional</span> — default <code>5</code></td></tr>
+            <tr><td>limit</td><td>Results per page <span class="opt">optional</span> — default <code>24</code>, max <code>100</code></td></tr>
+            <tr><td>genre</td><td>Filter by genre, e.g. <code>action</code> <span class="opt">optional</span></td></tr>
+            <tr><td>vj</td><td>Filter by VJ (Luganda translator) name <span class="opt">optional</span></td></tr>
+            <tr><td>search</td><td>Full‑text search on title <span class="opt">optional</span></td></tr>
+            <tr><td>type</td><td><code>movie</code> or <code>series</code> <span class="opt">optional</span></td></tr>
+            <tr><td>sort</td><td><code>latest</code> · <code>featured</code> · <code>rating</code> <span class="opt">optional</span> — default <code>latest</code>. <code>featured</code> returns editorial picks.</td></tr>
+          </tbody></table>
+          <p class="text-sm mt-3" style="color:var(--fg-muted)"><strong>Note:</strong> A dedicated <code>/trending</code> endpoint is not provided. Use the main list with <code>sort=featured</code> instead. The response structure is identical.</p>
+        </div>
+        <div class="snippet" data-key="moviesList"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl "https://api.yocinema.cc.cd/api/v1/movies?genre=action&amp;limit=10" \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "movies": [
+      {
+        "_id": "6a58d65c383004cb26069742",
+        "title": "The Parent Trap",
+        "releaseDate": "1998-07-29T00:00:00.000Z",
+        "duration": 7680,
+        "genre": "Adventure,Comedy,Drama",
+        "cover": "https://api.yocinema.cc.cd/api/v1/movies/6a58d65c383004cb26069742/cover",
+        "imdbRating": 6.7,
+        "type": "movie",
+        "vjName": "Ulio"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 5, "total": 27, "totalPages": 6 }
+  },
+  "timestamp": "2026-07-20T08:54:34.934Z"
+}</div>
+      </section>
+
+      <section id="movies-get" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-film mr-1" style="color:var(--brand)"></i> Get a movie</h2>
+        <p style="color:var(--fg-muted)">Full details for one title: description, cast &amp; crew, ratings, stream and download URLs, and episodes if it's a series.</p>
+        <div class="ep mt-3">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id</code><span class="ep-auth">Requires key</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)"><code class="mono">:id</code> is the <code>_id</code> returned from any list endpoint.</p>
+        </div>
+        <div class="snippet" data-key="moviesGet"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response (movie)</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "_id": "6a566379f50f0466c3c4d3fa",
+    "title": "The Ice Age Adventures of Buck Wild",
+    "description": "Possum brothers Crash and Eddie set out to find a place of their own...",
+    "releaseDate": "2022-01-28T00:00:00.000Z",
+    "duration": 4920,
+    "genre": "Animation,Adventure,Comedy",
+    "cover": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/cover",
+    "stills": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stills",
+    "heroImage": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/hero",
+    "imdbRating": 4.4,
+    "imdbRatingCount": 1280,
+    "country": "Canada",
+    "type": "movie",
+    "vjName": "Kevo",
+    "episodes": [],
+    "cast": [
+      {
+        "name": "Utkarsh Ambudkar",
+        "character": "Orson (voice)",
+        "avatarUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/cast/0/avatar",
+        "role": "cast",
+        "castId": "6a58e5f...d0b"
+      }
+    ],
+    "crew": {
+      "directors": [
+        { "name": "John C. Donkin", "role": "director", "castId": "6a58e5f...d0e", "avatarUrl": "..." }
+      ],
+      "writers": [
+        { "name": "Jim Hecht", "role": "writer", "castId": "6a58e5f...d11", "avatarUrl": "..." }
+      ],
+      "producers": [
+        { "name": "Lori Forte", "role": "producer", "castId": "6a58e5f...d14", "avatarUrl": "..." }
+      ]
+    },
+    "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/play?type=translated",
+    "downloadUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4?type=translated"
+  },
+  "timestamp": "2026-07-20T09:01:12.700Z"
+}</div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response (series)</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "_id": "6a721fd4105c2320703da359",
+    "title": "Doctor on the Edge",
+    "type": "series",
+    "episodes": [
+      {
+        "season": 1, "episode": 1, "title": "",
+        "duration": 0,
+        "still": "",
+        "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a721fd4105c2320703da359/episodes/1/1/play?type=translated",
+        "downloadUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a721fd4105c2320703da359/episodes/1/1/download.mp4?type=translated"
+      }
+    ],
+    "cast": [ ... ],
+    "crew": { "directors": [], "writers": [], "producers": [] },
+    "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a721fd4105c2320703da359/play?type=translated",
+    "downloadUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a721fd4105c2320703da359/download.mp4?type=translated"
+  }
+}</div>
+        <p class="text-sm mt-3" style="color:var(--fg-soft)">Every movie and episode ships with a ready‑to‑use <code>streamUrl</code> and <code>downloadUrl</code> served through YOCINEMA's delivery layer — one stable link format with working seek/range support, across every title.</p>
+        <p class="text-sm mt-2" style="color:var(--fg-soft)"><code class="mono">imdbRatingCount</code> is the number of votes from IMDB.</p>
+      </section>
+
+      <section id="facets" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-sliders mr-1" style="color:var(--brand)"></i> Facets</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/facets</code><span class="ep-auth">Requires key</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">Every genre, VJ, and content type currently in the catalog — use it to populate filter dropdowns without hardcoding values.</p>
+        </div>
+        <div class="snippet" data-key="facets"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl https://api.yocinema.cc.cd/api/v1/movies/facets \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "genres": ["Action","Adventure","Animation","Comedy","Crime","Drama","Fantasy","History","Horror","Romance","Thriller","War"],
+    "vjs": ["Banks","Emmy","Ice P","Junior","Kevin","Kevo","Muba","Ulio"],
+    "types": ["movie","series"]
+  }
+}</div>
+      </section>
+
+      <section id="related" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-link mr-1" style="color:var(--brand)"></i> Related titles</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/related</code><span class="ep-auth">Requires key</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">Other published titles sharing at least one genre with <code class="mono">:id</code>, ranked by global views. Perfect for a "More like this" row.</p>
+          <table class="ptable mt-3">
+            <tbody><tr><th>Param</th><th>Description</th></tr>
+            <tr><td>limit</td><td>Results to return <span class="opt">optional</span> — default <code>10</code>, max <code>20</code></td></tr>
+          </tbody></table>
+        </div>
+        <div class="snippet" data-key="related"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl "https://api.yocinema.cc.cd/api/v1/movies/6a58d602383004cb260695f8/related?limit=6" \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+      </section>
+
+      <section id="cast-detail" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-user mr-1" style="color:var(--brand)"></i> Cast member details</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/cast/:castId</code><span class="ep-auth">Requires key</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">Bio, photo, and filmography for a cast or crew member. Get <code class="mono">:castId</code> from the <code class="mono">castId</code> field on any entry in a movie's <code class="mono">cast</code> array.</p>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">Each filmography entry is flagged <code class="mono">onYocinema</code>. Since different VJs can translate the same title, a title can map to more than one of your titles — <code class="mono">versions</code> lists every matching <code class="mono">movieId</code> (with its <code class="mono">vjName</code>) you can pass straight to <a href="https://developer.yocinema.dpdns.org/#movies-get" style="color:var(--brand)">Get a movie</a>. It's an empty array when you don't carry that title at all.</p>
+        </div>
+        <div class="snippet" data-key="castDetail"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl https://api.yocinema.cc.cd/api/v1/movies/cast/6a7a1f2b8c9d0e1234567890 \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "name": "Chiwetel Ejiofor",
+    "bio": "...",
+    "birthday": "1977-07-10",
+    "placeOfBirth": "London, England",
+    "photo": "https://api.yocinema.cc.cd/...",
+    "knownFor": "Acting",
+    "filmography": [
+      {
+        "title": "Backrooms",
+        "character": "Clark",
+        "releaseDate": "2026-05-27",
+        "poster": "https://api.yocinema.cc.cd/api/v1/movies/6a72ed66fb278fad6402d547/cover",
+        "onYocinema": true,
+        "versions": [
+          { "movieId": "6a72ed66fb278fad6402d547", "vjName": "Junior" }
+        ]
+      }
+    ]
+  }
+}</div>
+      </section>
+
+      <section id="public" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-globe mr-1" style="color:var(--brand)"></i> Public feed <span class="text-sm font-bold" style="color:var(--fg-soft)">(no key required)</span></h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/public</code><span class="ep-auth open">Open</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">A lightweight, unauthenticated feed — good for a marketing homepage teaser before someone logs in. Still rate limited by IP.</p>
+          <table class="ptable mt-3">
+            <tbody><tr><th>Param</th><th>Description</th></tr>
+            <tr><td>limit</td><td>Results to return <span class="opt">optional</span> — default <code>14</code>, max <code>50</code></td></tr>
+            <tr><td>sort</td><td><code>latest</code> · <code>popular</code> · <code>rating</code> <span class="opt">optional</span></td></tr>
+          </tbody></table>
+        </div>
+        <div class="snippet" data-key="publicFeed"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl "https://api.yocinema.cc.cd/api/v1/movies/public?limit=14&amp;sort=latest"</pre></div></div>
+      </section>
+
+      <section id="episodes-list" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-layer-group mr-1" style="color:var(--brand)"></i> List episodes</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/episodes</code><span class="ep-auth">Requires key</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">Returns every episode for a series, each with its own <code class="mono">streamUrl</code>, <code class="mono">downloadUrl</code> and, when available, a proxied <code class="mono">still</code> thumbnail URL. Returns <code>400</code> if <code>:id</code> isn't a series.</p>
+        </div>
+        <div class="snippet" data-key="episodesList"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "episodes": [
+      {
+        "season": 1, "episode": 1, "title": "Pilot", "duration": 42,
+        "still": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/still",
+        "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/play?type=translated",
+        "downloadUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/download.mp4?type=translated"
+      },
+      {
+        "season": 1, "episode": 2, "title": "", "duration": 0,
+        "still": "",
+        "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/2/play?type=translated",
+        "downloadUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/2/download.mp4?type=translated"
+      }
+    ]
+  }
+}</div>
+      </section>
+
+      <section id="episodes-get" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-clapperboard mr-1" style="color:var(--brand)"></i> Get a single episode</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/episodes/:season/:episode</code><span class="ep-auth">Requires key</span></div>
+        </div>
+        <div class="snippet" data-key="episodeGet"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1 \
+  -H "X-API-Key: YOC_your_api_key"</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "season": 1, "episode": 1, "title": "Pilot", "duration": 42,
+    "still": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/still",
+    "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/play?type=translated",
+    "downloadUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/download.mp4?type=translated"
+  }
+}</div>
+      </section>
+
+      <section id="stream-url" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-link mr-1" style="color:var(--brand)"></i> Get a stream URL</h2>
+        <p style="color:var(--fg-muted)">Mint a signed, playback URL for a movie or episode. Both <span class="m m-get" style="font-size:9px">GET</span> and <span class="m m-post" style="font-size:9px">POST</span> work the same way — <code>GET</code> is easiest for quick testing, <code>POST</code> if you prefer a JSON body.</p>
+        <div class="ep mt-3">
+          <div class="ep-head"><span class="m m-get">GET</span> <span class="m m-post">POST</span> <code class="mono" style="color:var(--brand)">/movies/:id/stream</code><span class="ep-auth">Requires key</span></div>
+          <div class="ep-head mt-2"><span class="m m-get">GET</span> <span class="m m-post">POST</span> <code class="mono" style="color:var(--brand)">/movies/:id/episodes/:season/:episode/stream</code><span class="ep-auth">Requires key</span></div>
+          <table class="ptable mt-3">
+            <tbody><tr><th>Param</th><th>Description</th></tr>
+            <tr><td>type</td><td><code>translated</code> <span class="opt">default</span> or <code>original</code> — query param on GET, JSON body field on POST</td></tr>
+          </tbody></table>
+        </div>
+        <div class="snippet" data-key="streamUrl"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre># Movie
+curl -X POST https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream \
+  -H "X-API-Key: YOC_your_api_key" -H "Content-Type: application/json" \
+  -d '{"type":"translated"}'
+
+# Episode
+curl -X POST https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/stream \
+  -H "X-API-Key: YOC_your_api_key" -H "Content-Type: application/json" \
+  -d '{"type":"translated"}'</pre></div></div>
+        <div class="font-black text-sm mt-4 mb-1" style="color:var(--fg-soft)">Example response</div>
+        <div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "success": true,
+  "data": {
+    "streamUrl": "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/play?type=translated",
+    "expiresAt": null
+  }
+}</div>
+      </section>
+
+      <section id="play-stream" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-play mr-1" style="color:var(--brand)"></i> Play stream (the actual media)</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/play?type=translated</code><span class="ep-auth">Requires X-API-Key header</span></div>
+          <div class="ep-head mt-2"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/episodes/:season/:episode/play?type=translated</code><span class="ep-auth">Requires X-API-Key header</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">This is the URL you actually hand to a video player — not a JSON endpoint. It streams the file byte‑for‑byte and fully supports HTTP <code>Range</code> requests, so seeking, scrubbing and adaptive players all work normally. You'll usually get this URL back as <code class="mono">streamUrl</code> from <a href="https://developer.yocinema.dpdns.org/#movies-get" style="color:var(--brand)">Get a movie</a> or <a href="https://developer.yocinema.dpdns.org/#stream-url" style="color:var(--brand)">Get a stream URL</a> rather than building it yourself.</p>
+        </div>
+        <p class="text-sm mt-2" style="color:var(--fg-soft)"><strong>No key in the URL.</strong> This link is safe to log, share, or hand to a client player — on its own it does nothing. The key travels only in the <code class="mono">X-API-Key</code> header, so anyone who captures the bare URL still can't reuse it without your key.</p>
+
+        <div class="card mt-4 !p-4">
+          <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-key" style="color:var(--brand)"></i> Stream tokens — for players that can't send a header</div>
+          <p class="text-sm mt-1" style="color:var(--fg-muted)">Some players — a plain HTML5 <code class="mono">&lt;video&gt;</code>, a WebView, a smart‑TV or Chromecast receiver — have no way to attach a custom header to the request they make. For those, exchange your key for a short‑lived, single‑movie <strong>stream token</strong> and put that in the URL instead. It's the same pattern S3/CloudFront presigned URLs and Mux signed playback URLs use: the credential in the URL is scoped to one resource and expires quickly, so it's safe to embed even though the raw key never would be.</p>
+          <div class="ep-head mt-3"><span class="m m-post">POST</span> <code class="mono" style="color:var(--brand)">/movies/:id/stream-token</code><span class="ep-auth">Requires X-API-Key header</span></div>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>curl -X POST -H "X-API-Key: YOC_your_key" \
+  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream-token"
+
+# → { "streamToken": "eyJhbGciOi...", "expiresIn": 8100 }  // e.g. a 2h05m movie + 30 min buffer
+
+# Append it to any cover/stills/avatar/play/download URL for that movie:
+# .../play?type=translated&amp;streamToken=eyJhbGciOi...</div>
+          <p class="text-sm mt-2" style="color:var(--fg-soft)">The token is auto‑sized to that movie's own runtime plus a 30‑minute buffer for pausing and buffering — so it lasts the whole film, not just a short preview window. Cap is 8 hours (pass <code class="mono">{"ttl": 3600}</code> in seconds if you want a shorter one for something like a movie‑length preview clip). A token only works for the movie it was minted for — mint a fresh one per movie, not once for your whole catalog. If your player library <em>can</em> set headers (ExoPlayer, AVPlayer, react‑native‑video), prefer the header — it's simpler and never expires mid‑playback.</p>
+        </div>
+      </section>
+
+      <section id="download" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-download mr-1" style="color:var(--brand)"></i> Download</h2>
+        <div class="ep">
+          <div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/download.mp4?type=translated</code><span class="ep-auth">Requires X-API-Key header</span></div>
+          <div class="ep-head mt-2"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/episodes/:season/:episode/download.mp4?type=translated</code><span class="ep-auth">Requires X-API-Key header</span></div>
+          <p class="text-sm mt-2" style="color:var(--fg-muted)">Same file as the play stream, but sent with a <code class="mono">Content-Disposition: attachment</code> header so browsers save it instead of playing it inline. The download starts immediately — there's no JSON response.</p>
+        </div>
+        <div class="snippet" data-key="download"><div class="tabbar"><button class="tab active" data-l="curl">cURL</button><button class="tab" data-l="js">JavaScript</button><button class="tab" data-l="node">Node.js</button><button class="tab" data-l="py">Python</button><button class="tab" data-l="php">PHP</button></div><div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>curl -H "X-API-Key: YOC_your_api_key" \
+  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4?type=translated" \
+  --output movie.mp4
+
+# Episode
+curl -H "X-API-Key: YOC_your_api_key" \
+  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/download.mp4?type=translated" \
+  --output episode.mp4</pre></div></div>
+      </section>
+
+      <section id="downloads-guide" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-cloud-arrow-down mr-1" style="color:var(--brand)"></i> Building reliable downloads</h2>
+        <p style="color:var(--fg-muted)">The download endpoint is a plain HTTPS file response — everything below is about how to consume it reliably on a mobile connection that isn't always reliable, which is where nearly every download bug reported to us has turned out to live.</p>
+
+        <div class="card mt-4" style="border-color:#ef4444">
+          <div class="font-black text-sm flex items-center gap-2"><i class="fas fa-triangle-exclamation" style="color:#ef4444"></i> The mistake that causes "downloads disappear"</div>
+          <p class="text-sm mt-1" style="color:var(--fg-muted)">A lost connection mid-download throws a network exception (timeout, socket reset, DNS failure) from whatever HTTP client you're using — <strong>not</strong> a cancellation. If your error handling treats every exception the same way and marks the download as permanently <span class="mono">FAILED</span>, and your UI's "active downloads" list only queries for <span class="mono">QUEUED</span>/<span class="mono">DOWNLOADING</span>/<span class="mono">PAUSED</span> status, that download becomes invisible — not actually gone (the partial file and DB row are still there), just filtered out of every view you have. This exact bug cost us real support time before we caught it.</p>
+        </div>
+
+        <ul class="text-sm mt-4 space-y-2" style="color:var(--fg-muted)">
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <strong>Treat network I/O exceptions as retryable, not fatal.</strong> Catch connectivity-related exceptions (timeout, socket, DNS, TLS) separately from genuine failures (bad URL, disk full, 4xx/5xx) and mark those as <span class="mono">PAUSED</span> — same state a manual pause would produce — not <span class="mono">FAILED</span>.</li>
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <strong>Support Range requests to resume, not restart.</strong> Track bytes already written to your local temp file, then request <span class="mono">Range: bytes=&lt;alreadyDownloaded&gt;-</span> on retry instead of re-downloading from zero.</li>
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <strong>Make your "active" query resilient.</strong> Whatever status your active-downloads view filters on, make sure every state a download can actually end up in — including a failure state — is covered by <em>some</em> visible tab with a retry action. A status a failure can reach that no UI query selects for is a download the user will never see again.</li>
+          <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> <strong>Let the platform help.</strong> On Android, a <span class="mono">WorkManager</span> job with <span class="mono">setRequiredNetworkType(NetworkType.CONNECTED)</span> gets paused and automatically re-run by the OS around connectivity changes, on top of your own retry/exception handling — belt and suspenders, not either/or.</li>
+        </ul>
+
+        <div class="card mt-4">
+          <div class="font-black">Android — Kotlin, the pattern that matters</div>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>try {
+    // ...copy bytes in a loop, tracking `downloaded` as you go...
+} catch (e: java.io.IOException) {
+    // Network loss — transient, retryable. NOT a permanent failure.
+    downloadDao.updateStatus(id, Status.PAUSED)
+    return Result.retry()
+} catch (e: Exception) {
+    // A genuinely unexpected failure — this one really is done.
+    downloadDao.updateStatus(id, Status.FAILED)
+    return Result.failure()
+}</div>
+          <p class="text-sm mt-2" style="color:var(--fg-soft)">The one-line difference — <span class="mono">catch (e: IOException)</span> before your generic catch-all — is usually the entire fix.</p>
+        </div>
+      </section>
+
+      <section id="streaming-guide" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-tv mr-1" style="color:var(--brand)"></i> Playback guide</h2>
+        <p style="color:var(--fg-muted)">The <code class="mono" style="color:var(--brand)">streamUrl</code> you get back from <a href="https://developer.yocinema.dpdns.org/#stream-url" style="color:var(--brand)">stream</a> or <a href="https://developer.yocinema.dpdns.org/#movies-get" style="color:var(--brand)">a movie/episode object</a> is a normal HTTPS URL — pass it to whatever video player your platform already uses.</p>
+
+        <div class="card mt-4">
+          <div class="font-black">Web — HTML5 <code>&lt;video&gt;</code></div>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>const res = await fetch('https://api.yocinema.cc.cd/api/v1/movies/123/stream', {
+  method: 'POST',
+  headers: { 'X-API-Key': 'YOC_your_key', 'Content-Type': 'application/json' },
+  body: JSON.stringify({ type: 'translated' })
+});
+const { data } = await res.json();
+
+const video = document.getElementById('myPlayer');
+video.src = data.streamUrl;
+video.play();</div>
+          <p class="text-sm mt-2" style="color:var(--fg-soft)">If a URL ends in <code>.m3u8</code>, decode it with <a href="https://github.com/video-dev/hls.js" target="_blank" style="color:var(--brand)">hls.js</a> for broad browser support.</p>
+        </div>
+
+        <div class="card mt-4">
+          <div class="font-black">Android — Kotlin (ExoPlayer / Media3)</div>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>val streamUrl = "https://api.yocinema.cc.cd/api/v1/movies/123/play?type=translated"
+val httpFactory = DefaultHttpDataSource.Factory()
+    .setDefaultRequestProperties(mapOf("X-API-Key" to "YOC_your_key"))
+val mediaSource = ProgressiveMediaSource.Factory(httpFactory)
+    .createMediaSource(MediaItem.fromUri(streamUrl))
+player.setMediaSource(mediaSource)
+player.prepare()
+player.play()</div>
+        </div>
+
+        <div class="card mt-4">
+          <div class="font-black">iOS — Swift (AVPlayer)</div>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>let urlString = "https://api.yocinema.cc.cd/api/v1/movies/123/play?type=translated"
+let asset = AVURLAsset(url: URL(string: urlString)!, options: [
+    "AVURLAssetHTTPHeaderFieldsKey": ["X-API-Key": "YOC_your_key"]
+])
+let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+let controller = AVPlayerViewController()
+controller.player = player
+present(controller, animated: true) { player.play() }</div>
+        </div>
+
+        <div class="card mt-4">
+          <div class="font-black">React Native — expo-av</div>
+          <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>import { Video } from 'expo-av';
+
+&lt;Video
+  source={{
+    uri: 'https://api.yocinema.cc.cd/api/v1/movies/123/play?type=translated',
+    headers: { 'X-API-Key': 'YOC_your_key' }
+  }}
+  useNativeControls
+  resizeMode="contain"
+  style={{ width: '100%', height: 240 }}
+/&gt;</div>
+        </div>
+
+        <p class="mt-4 text-sm" style="color:var(--fg-muted)"><strong>Important:</strong> the key never appears in the URL — it travels only in the <code class="mono">X-API-Key</code> header, on every platform. That means the plain link is safe to log or cache, but it's also useless on its own: keep the key server‑side (an environment variable) and attach the header wherever you make the request.</p>
+        <p class="mt-3 text-sm" style="color:var(--fg-muted)">Also worth knowing: the play URL responds with a <span class="mono">302</span> redirect to our CDN edge for faster delivery (see <a href="https://developer.yocinema.dpdns.org/#architecture" style="color:var(--brand)">App architecture</a>) — every player and HTTP client listed above follows redirects automatically with zero extra code. The only time this needs your attention is if you're piping the response through your own custom proxy layer instead of pointing the player straight at our URL — in that case, forward the <span class="mono">Location</span> header along, don't swallow it.</p>
+      </section>
+
+      <section id="images" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-image mr-1" style="color:var(--brand)"></i> Images</h2>
+        <p style="color:var(--fg-muted)">Covers, stills, hero images, and cast avatars are served through YOCINEMA's image delivery layer and cached for a day. The URL itself carries no secret — auth happens via the <code class="mono">X-API-Key</code> header — so a plain <code>&lt;img src="..."&gt;</code> won't load the image on its own; fetch it (server‑side or client‑side) with the header attached, same as any other endpoint, or use a <a href="https://developer.yocinema.dpdns.org/#play-stream" style="color:var(--brand)">stream token</a> in the URL if you genuinely need a bare <code>&lt;img&gt;</code> tag to work.</p>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/cover</code><span class="ep-auth">Requires X-API-Key header</span></div></div>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/stills</code><span class="ep-auth">Requires X-API-Key header</span></div></div>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/hero</code><span class="ep-auth">Requires X-API-Key header</span></div><p class="text-sm mt-1" style="color:var(--fg-muted)">High‑resolution hero backdrop (original size).</p></div>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/movies/:id/cast/:index/avatar</code><span class="ep-auth">Requires X-API-Key header</span></div><p class="text-sm mt-2" style="color:var(--fg-muted)"><code class="mono">:index</code> is the cast member's position in the <code>cast</code> array on the movie object.</p></div>
+        <div class="code mt-2"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>const res = await fetch(
+  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/cover",
+  { headers: { "X-API-Key": "YOC_your_key" } }
+);
+const blob = await res.blob();
+document.getElementById("coverImg").src = URL.createObjectURL(blob);</div>
+        <p class="text-sm mt-2" style="color:var(--fg-soft)">Building a public gallery? Proxy the image through your own backend (which holds the key in an environment variable) and serve it to your users from there — that's also how the <a href="https://developer.yocinema.dpdns.org/#movies-list" style="color:var(--brand)">public feed</a>'s key‑free cover endpoint works under the hood. You'll normally use the ready‑made <code class="mono">cover</code>, <code class="mono">stills</code>, <code class="mono">heroImage</code> or <code class="mono">avatarUrl</code> URLs returned inside movie objects instead of building these by hand.</p>
+      </section>
+
+      <section id="meta" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-list-ul mr-1" style="color:var(--brand)"></i> Meta endpoints</h2>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/stats/public</code><span class="ep-auth open">Open</span></div><p class="text-sm mt-1" style="color:var(--fg-muted)">Public stats: movies, series, developers, uptime.</p></div>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">https://status.yocinema.dpdns.org</code><span class="ep-auth open">Open</span></div><p class="text-sm mt-1" style="color:var(--fg-muted)">API status &amp; incident history.</p></div>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/changelog</code><span class="ep-auth open">Open</span></div><p class="text-sm mt-1" style="color:var(--fg-muted)">Release notes.</p></div>
+        <div class="ep"><div class="ep-head"><span class="m m-get">GET</span> <code class="mono" style="color:var(--brand)">/plans</code><span class="ep-auth open">Open</span></div><p class="text-sm mt-1" style="color:var(--fg-muted)">Available pricing plans.</p></div>
+      </section>
+
+      <section id="limits" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-gauge-high mr-1" style="color:var(--brand)"></i> Rate limits</h2>
+        <p style="color:var(--fg-muted)">Every key has a daily request cap, and every IP is limited too on top of that. These headers come back on every authenticated call:</p>
+        <table class="ptable mt-3">
+          <tbody><tr><th>Header</th><th>Description</th></tr>
+          <tr><td>X-RateLimit-Limit</td><td>Your daily cap</td></tr>
+          <tr><td>X-RateLimit-Remaining</td><td>Requests left today</td></tr>
+        </tbody></table>
+        <p class="text-sm mt-3" style="color:var(--fg-soft)">Exceeding the limit returns a <code>429</code>. Back off and retry after your daily window resets, or upgrade your plan from the <a href="https://pricing.yocinema.dpdns.org/" style="color:var(--brand)">pricing page</a>.</p>
+      </section>
+
+      <section id="troubleshooting" class="mb-12">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-triangle-exclamation mr-1" style="color:var(--brand)"></i> Troubleshooting</h2>
+        <p style="color:var(--fg-muted)">The three issues below account for nearly every integration problem reported to us. Check these before opening a support thread — there's a good chance one of these is it.</p>
+
+        <div class="card mt-4 !p-4">
+          <div class="font-black flex items-center gap-2"><i class="fas fa-tv" style="color:var(--brand)"></i> Streaming won't start, or stalls immediately</div>
+          <ul class="text-sm mt-2 space-y-2" style="color:var(--fg-muted)">
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> Confirm <code class="mono">X-API-Key</code> is attached to the <em>initial</em> request to <a href="https://developer.yocinema.dpdns.org/#play-stream" style="color:var(--brand)">/play</a> — the CDN redirect target it sends you to afterward doesn't need the header (its own token already authorizes it), but the first hop does.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> If you built a custom proxy in front of the player instead of pointing it at our URL directly, confirm your proxy actually forwards the <span class="mono">302</span>/<span class="mono">Location</span> header rather than trying to read a body from it.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> For web players, check the browser console for a CORS error specifically — it reads differently from a generic network failure and points at a completely different fix (usually: don't fetch the video URL with <span class="mono">fetch()</span>/XHR yourself, hand it straight to a <span class="mono">&lt;video&gt;</span> tag or hls.js instead).</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> A stream token from <a href="https://developer.yocinema.dpdns.org/#stream-url" style="color:var(--brand)">Get a stream URL</a> is short-lived — if there's a long gap between fetching the URL and actually starting playback (e.g. it sat in a queue, or the user backgrounded the app), fetch a fresh one rather than reusing an old one.</li>
+          </ul>
+        </div>
+
+        <div class="card mt-4 !p-4">
+          <div class="font-black flex items-center gap-2"><i class="fas fa-cloud-arrow-down" style="color:var(--brand)"></i> Downloads fail, stall, or disappear</div>
+          <ul class="text-sm mt-2 space-y-2" style="color:var(--fg-muted)">
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> See <a href="https://developer.yocinema.dpdns.org/#downloads-guide" style="color:var(--brand)">Building reliable downloads</a> above — the single most common cause is a lost-connection exception getting classified as a permanent failure instead of a pause, then filtered out of whatever "active downloads" view you have.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> If a download restarts from zero instead of resuming, confirm you're sending a <span class="mono">Range</span> header with the byte offset you already have on disk, and that you're not deleting the partial file on retry.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> A download that never starts at all is usually a missing/expired <span class="mono">X-API-Key</span> on the very first request, not a problem with the file itself — check the response status code before assuming it's a streaming-layer issue.</li>
+          </ul>
+        </div>
+
+        <div class="card mt-4 !p-4">
+          <div class="font-black flex items-center gap-2"><i class="fas fa-box" style="color:var(--brand)"></i> Data looks empty, wrong, or "undefined"</div>
+          <ul class="text-sm mt-2 space-y-2" style="color:var(--fg-muted)">
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> By far the most common cause — see <a href="https://developer.yocinema.dpdns.org/#envelope" style="color:var(--brand)">Response envelope</a>: you're reading a field off the root response instead of <span class="mono">response.data.field</span>.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> For series, confirm you're checking <span class="mono">type</span> and walking <span class="mono">seasons[].episodes[]</span> rather than expecting episode data directly on the movie object — see <a href="https://developer.yocinema.dpdns.org/#nesting" style="color:var(--brand)">Fetching nested data</a>.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> A field being missing on one item but not another is usually real (that title's metadata genuinely isn't fully populated yet), not a bug on our side — code defensively around optional fields rather than assuming every response is fully populated.</li>
+            <li><i class="fas fa-caret-right mr-1" style="color:var(--brand)"></i> Getting a <span class="mono">401</span>/<span class="mono">403</span> instead of data at all? Check <a href="https://developer.yocinema.dpdns.org/#errors" style="color:var(--brand)">error codes</a> below before assuming it's a data-shape problem — an auth failure and an empty result look different in the response and need different fixes.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="errors" class="mb-10">
+        <h2 class="text-2xl font-black mb-3"><i class="fas fa-circle-exclamation mr-1" style="color:var(--brand)"></i> Error codes</h2>
+        <div class="card !p-0 overflow-hidden">
+          <table class="w-full text-sm">
+            <tbody>
+            <tr class="border-b" style="border-color:var(--border)"><td class="p-3 font-black w-16" style="color:var(--brand)">400</td><td class="p-3" style="color:var(--fg-muted)">Bad request — missing/invalid parameters, e.g. <code class="mono">Invalid type. Use "translated" or "original"</code></td></tr>
+            <tr class="border-b" style="border-color:var(--border)"><td class="p-3 font-black" style="color:var(--brand)">401</td><td class="p-3" style="color:var(--fg-muted)">Missing or invalid API key</td></tr>
+            <tr class="border-b" style="border-color:var(--border)"><td class="p-3 font-black" style="color:var(--brand)">403</td><td class="p-3" style="color:var(--fg-muted)">Key expired, revoked, or account inactive</td></tr>
+            <tr class="border-b" style="border-color:var(--border)"><td class="p-3 font-black" style="color:var(--brand)">404</td><td class="p-3" style="color:var(--fg-muted)">Resource not found, e.g. <code class="mono">Movie not found</code> or <code class="mono">Episode not found</code></td></tr>
+            <tr class="border-b" style="border-color:var(--border)"><td class="p-3 font-black" style="color:var(--brand)">429</td><td class="p-3" style="color:var(--fg-muted)">Rate limit exceeded</td></tr>
+            <tr><td class="p-3 font-black" style="color:var(--brand)">500</td><td class="p-3" style="color:var(--fg-muted)">Internal server error</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="code mt-3"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button>{
+  "error": "Movie not found"
+}</div>
+        <div class="card mt-6 flex items-center justify-between flex-wrap gap-3" style="background:linear-gradient(135deg,var(--brand-soft),transparent);border-color:var(--brand)">
+          <div class="min-w-0"><div class="font-black text-lg">Ready to try it live?</div><p class="text-sm" style="color:var(--fg-muted)">Test any endpoint in the interactive playground with your real key.</p></div>
+          <a href="https://dash.yocinema.dpdns.org/" class="btn btn-primary shrink-0"><i class="fas fa-play"></i> Open Playground</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="foot">© 2026 YOCINEMA · Built by <span style="color:var(--brand);font-weight:800">Jelio Starr Dev</span> · <a href="https://status.yocinema.dpdns.org/" class="link-muted">Status</a> · <a href="https://changelog.yocinema.dpdns.org/" class="link-muted">Changelog</a> · <a href="https://pricing.yocinema.dpdns.org/" class="link-muted">Pricing</a></footer>
+
+  <div id="toastStack"></div>
+
+  <script>
+    function ycTheme(){var c=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',c);localStorage.setItem('yc-theme',c);var i=document.getElementById('themeIcon');if(i)i.className='fas fa-'+(c==='dark'?'moon':'sun')}
+    (function(){var i=document.getElementById('themeIcon');if(i)i.className='fas fa-'+(document.documentElement.getAttribute('data-theme')==='dark'?'moon':'sun')})();
+
+    function toggleSide(){const el=document.getElementById('docsSide');const open=el.classList.toggle('open');document.getElementById('sideIcon').className='fas fa-'+(open?'xmark':'list');}
+    function toast(msg){const s=document.getElementById('toastStack');const el=document.createElement('div');el.className='toast';el.innerHTML='<i class="fas fa-circle-check"></i>'+msg;s.appendChild(el);requestAnimationFrame(()=>el.classList.add('show'));setTimeout(()=>{el.classList.remove('show');setTimeout(()=>el.remove(),200);},1800);}
+    function cp(el){
+      const parent=el.parentElement;
+      const t=(parent.innerText||'').replace(/^Copy\s*/,'').trim();
+      navigator.clipboard.writeText(t).then(()=>{
+        const o=el.innerHTML;el.innerHTML='<i class="fas fa-check"></i> Copied';
+        setTimeout(()=>el.innerHTML=o,1400);
+        toast('Copied');
+      });
+    }
+
+    /* ── Multi-language code snippets ── */
+    const KEY = 'YOC_your_api_key';
+    const LANGS = [
+      { id: 'curl', label: 'cURL' },
+      { id: 'js',   label: 'JavaScript' },
+      { id: 'node', label: 'Node.js' },
+      { id: 'py',   label: 'Python' },
+      { id: 'php',  label: 'PHP' },
+    ];
+    let curLang = 'curl';
+
+    const SNIPPETS = {
+      auth: {
+        curl: 'curl https://api.yocinema.cc.cd/api/v1/movies \\\n  -H "X-API-Key: ' + KEY + '"\n\n# or with a Bearer token\ncurl https://api.yocinema.cc.cd/api/v1/movies \\\n  -H "Authorization: Bearer ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data } = await res.json();\nconsole.log(data.movies);',
+        node: 'const axios = require("axios");\n\nconst { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconsole.log(data.data.movies);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies",\n  headers={"X-API-Key": "' + KEY + '"},\n)\nprint(r.json()["data"]["movies"])',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$data = json_decode(curl_exec($ch), true);\nprint_r($data["data"]["movies"]);',
+      },
+      moviesList: {
+        curl: 'curl "https://api.yocinema.cc.cd/api/v1/movies?genre=action&limit=10" \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies?genre=action&limit=10",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data } = await res.json();',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies",\n  { headers: { "X-API-Key": "' + KEY + '" }, params: { genre: "action", limit: 10 } }\n);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies",\n  headers={"X-API-Key": "' + KEY + '"},\n  params={"genre": "action", "limit": 10},\n)\nmovies = r.json()["data"]["movies"]',
+        php: '<?php\n$q = http_build_query(["genre" => "action", "limit" => 10]);\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies?$q");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$data = json_decode(curl_exec($ch), true);',
+      },
+      moviesGet: {
+        curl: 'curl https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data: movie } = await res.json();',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst movie = data.data;',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa",\n  headers={"X-API-Key": "' + KEY + '"},\n)\nmovie = r.json()["data"]',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$movie = json_decode(curl_exec($ch), true)["data"];',
+      },
+      facets: {
+        curl: 'curl https://api.yocinema.cc.cd/api/v1/movies/facets \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/facets",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data } = await res.json();\n// data.genres, data.vjs, data.types',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/facets",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/facets",\n  headers={"X-API-Key": "' + KEY + '"},\n)\nfacets = r.json()["data"]',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/facets");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$facets = json_decode(curl_exec($ch), true)["data"];',
+      },
+      related: {
+        curl: 'curl "https://api.yocinema.cc.cd/api/v1/movies/6a58d602383004cb260695f8/related?limit=6" \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d602383004cb260695f8/related?limit=6",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data } = await res.json();',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d602383004cb260695f8/related",\n  { headers: { "X-API-Key": "' + KEY + '" }, params: { limit: 6 } }\n);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d602383004cb260695f8/related",\n  headers={"X-API-Key": "' + KEY + '"}, params={"limit": 6},\n)',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/6a58d602383004cb260695f8/related?limit=6");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$data = json_decode(curl_exec($ch), true);',
+      },
+      castDetail: {
+        curl: 'curl https://api.yocinema.cc.cd/api/v1/movies/cast/6a7a1f2b8c9d0e1234567890 \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/cast/6a7a1f2b8c9d0e1234567890",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data } = await res.json();\nconsole.log(data.filmography);',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/cast/6a7a1f2b8c9d0e1234567890",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconsole.log(data.data.filmography);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/cast/6a7a1f2b8c9d0e1234567890",\n  headers={"X-API-Key": "' + KEY + '"},\n)\nperson = r.json()["data"]',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/cast/6a7a1f2b8c9d0e1234567890");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$person = json_decode(curl_exec($ch), true)["data"];',
+      },
+      publicFeed: {
+        curl: 'curl "https://api.yocinema.cc.cd/api/v1/movies/public?limit=14&sort=latest"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/public?limit=14&sort=latest"\n);\nconst { data } = await res.json();',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/public",\n  { params: { limit: 14, sort: "latest" } }\n);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/public",\n  params={"limit": 14, "sort": "latest"},\n)',
+        php: '<?php\n$data = json_decode(file_get_contents(\n  "https://api.yocinema.cc.cd/api/v1/movies/public?limit=14&sort=latest"\n), true);',
+      },
+      episodesList: {
+        curl: 'curl https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data } = await res.json();',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes",\n  headers={"X-API-Key": "' + KEY + '"},\n)\nepisodes = r.json()["data"]["episodes"]',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$episodes = json_decode(curl_exec($ch), true)["data"]["episodes"];',
+      },
+      episodeGet: {
+        curl: 'curl https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1 \\\n  -H "X-API-Key: ' + KEY + '"',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst { data: episode } = await res.json();',
+        node: 'const { data } = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1",\n  headers={"X-API-Key": "' + KEY + '"},\n)\nepisode = r.json()["data"]',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$episode = json_decode(curl_exec($ch), true)["data"];',
+      },
+      streamUrl: {
+        curl: '# Movie\ncurl -X POST https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream \\\n  -H "X-API-Key: ' + KEY + '" -H "Content-Type: application/json" \\\n  -d \'{"type":"translated"}\'\n\n# Episode\ncurl -X POST https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/stream \\\n  -H "X-API-Key: ' + KEY + '" -H "Content-Type: application/json" \\\n  -d \'{"type":"translated"}\'',
+        js: 'const res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream",\n  {\n    method: "POST",\n    headers: { "X-API-Key": "' + KEY + '", "Content-Type": "application/json" },\n    body: JSON.stringify({ type: "translated" }),\n  }\n);\nconst { data } = await res.json();\nconsole.log(data.streamUrl);',
+        node: 'const { data } = await axios.post(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream",\n  { type: "translated" },\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconsole.log(data.data.streamUrl);',
+        py: 'import requests\n\nr = requests.post(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream",\n  headers={"X-API-Key": "' + KEY + '"},\n  json={"type": "translated"},\n)\nstream_url = r.json()["data"]["streamUrl"]',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/stream");\ncurl_setopt($ch, CURLOPT_POST, true);\ncurl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(["type" => "translated"]));\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '", "Content-Type: application/json"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$streamUrl = json_decode(curl_exec($ch), true)["data"]["streamUrl"];',
+      },
+      download: {
+        curl: 'curl -H "X-API-Key: ' + KEY + '" \\\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4?type=translated" \\\n  --output movie.mp4\n\n# Episode\ncurl -H "X-API-Key: ' + KEY + '" \\\n  "https://api.yocinema.cc.cd/api/v1/movies/6a58d84ce66fcca7b9a97eb7/episodes/1/1/download.mp4?type=translated" \\\n  --output episode.mp4',
+        js: '// Fetch with the header, then trigger a browser download\nconst res = await fetch(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4?type=translated",\n  { headers: { "X-API-Key": "' + KEY + '" } }\n);\nconst blob = await res.blob();\nconst a = document.createElement("a");\na.href = URL.createObjectURL(blob);\na.download = "movie.mp4";\na.click();',
+        node: 'const fs = require("fs");\nconst axios = require("axios");\n\nconst res = await axios.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4",\n  { params: { type: "translated" }, headers: { "X-API-Key": "' + KEY + '" }, responseType: "stream" }\n);\nres.data.pipe(fs.createWriteStream("movie.mp4"));',
+        py: 'import requests\n\nr = requests.get(\n  "https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4",\n  params={"type": "translated"}, headers={"X-API-Key": "' + KEY + '"}, stream=True,\n)\nwith open("movie.mp4", "wb") as f:\n    for chunk in r.iter_content(chunk_size=1 << 20):\n        f.write(chunk)',
+        php: '<?php\n$ch = curl_init("https://api.yocinema.cc.cd/api/v1/movies/6a566379f50f0466c3c4d3fa/download.mp4?type=translated");\ncurl_setopt($ch, CURLOPT_HTTPHEADER, ["X-API-Key: ' + KEY + '"]);\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\nfile_put_contents("movie.mp4", curl_exec($ch));',
+      },
+    };
+
+    function esc(s){return s.replace(/[&<]/g,c=>({'&':'&amp;','<':'&lt;'}[c]));}
+
+    function renderSnippet(container){
+      const key = container.dataset.key;
+      const s = SNIPPETS[key];
+      if(!s) return;
+      const tabs = LANGS.map(l=>'<button class="tab'+(l.id===curLang?' active':'')+'" data-l="'+l.id+'">'+l.label+'</button>').join('');
+      container.innerHTML = '<div class="tabbar">'+tabs+'</div>'+
+        '<div class="code"><button class="copy" onclick="cp(this)"><i class="fas fa-copy"></i> Copy</button><pre>'+esc(s[curLang]||'')+'</pre></div>';
+    }
+
+    function renderAllSnippets(){
+      document.querySelectorAll('.snippet[data-key]').forEach(renderSnippet);
+    }
+    renderAllSnippets();
+
+    document.addEventListener('click', function(e){
+      const btn = e.target.closest('.tabbar .tab');
+      if(!btn) return;
+      curLang = btn.dataset.l;
+      renderAllSnippets();
+    });
+
+    /* scrollspy */
+    const links=document.querySelectorAll('#docsSide a[href^="#"]');
+    const spy=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id));}}),{rootMargin:'-40% 0px -55% 0px'});
+    document.querySelectorAll('main section[id]').forEach(s=>spy.observe(s));
+
+    /* section filter */
+    document.getElementById('docsSearch').addEventListener('input',e=>{
+      const q=e.target.value.trim().toLowerCase();
+      links.forEach(a=>{
+        const label=(a.dataset.label||a.textContent).toLowerCase();
+        a.style.display=!q||label.includes(q)?'flex':'none';
+      });
+    });
+
+    /* auth-aware */
+    fetch('/api/v1/account/me',{credentials:'include'}).then(r=>r.ok?r.json():null).then(j=>{
+      const u=j&&(j.data?.user||j.user);
+      if(!u){document.getElementById('navDash')?.classList.add('hidden');}
+      else{document.getElementById('navCta').innerHTML='<i class="fas fa-gauge-high"></i><span class="hidden sm:inline">Dashboard</span>';document.getElementById('navCta').href='https://dash.yocinema.dpdns.org';document.getElementById('navDash')?.classList.add('hidden');}
+    }).catch(()=>{});
+
+    /* close mobile sidebar on link click */
+    document.querySelectorAll('#docsSide a').forEach(a=>a.addEventListener('click',()=>{if(window.innerWidth<1024){document.getElementById('docsSide').classList.remove('open');document.getElementById('sideIcon').className='fas fa-list';}}));
+  </script>
+
+
+</body></html>

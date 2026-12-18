@@ -1,0 +1,6 @@
+{
+  "name": "CineSrc",
+  "description": "In-interface movie and TV player powered by VidSrc embeds and TMDB metadata.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
