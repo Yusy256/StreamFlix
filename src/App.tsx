@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
+  Bookmark,
   Loader2,
-  Play,
-  RefreshCw,
-  Search,
+  LogIn,
+  LogOut,
   X,
 } from 'lucide-react';
 import type {
@@ -15,27 +13,112 @@ import type {
   MovieBoxSuggestion,
 } from './types/media';
 import {
+  formatClockTime,
   getMovieBoxCatalog,
   getMovieBoxHome,
   getMovieBoxSuggestions,
   isNumericSubjectId,
-  isSafeHttpsUrl,
   searchMovieBox,
+  type CatalogFilters,
 } from './services/moviebox';
 import { PosterCard } from './components/PosterCard';
 import { MovieBoxPlayer } from './components/MovieBoxPlayer';
 import { ApiTester } from './components/ApiTester';
+import { HomeDashboard } from './components/HomeDashboard';
+import { useFirebase } from './contexts/FirebaseContext';
 
-type TabKey = 'home' | 'movies' | 'tv-series' | 'tester';
+type TabKey = 'home' | 'movies' | 'tv-series' | 'mylist' | 'tester';
 
 const SORT_OPTIONS: Array<{ value: CatalogSort; label: string }> = [
   { value: 'RECOMMEND', label: 'Recommended' },
-  { value: 'HOTTEST', label: 'Most Popular' },
+  { value: 'HOTTEST', label: 'Popular' },
   { value: 'LATEST', label: 'Latest' },
   { value: 'RATING', label: 'Top Rated' },
 ];
 
+const GENRE_OPTIONS = [
+  'ALL',
+  'Action',
+  'Adventure',
+  'Animation',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Fantasy',
+  'Horror',
+  'Mystery',
+  'Romance',
+  'Sci-Fi',
+  'Thriller',
+];
+
+const COUNTRY_OPTIONS = [
+  'ALL',
+  'United States',
+  'United Kingdom',
+  'South Korea',
+  'Japan',
+  'China',
+  'India',
+  'Nigeria',
+  'France',
+  'Spain',
+  'Germany',
+  'Canada',
+];
+
+const YEAR_OPTIONS = [
+  'ALL',
+  '2026',
+  '2025',
+  '2024',
+  '2023',
+  '2022',
+  '2021',
+  '2020',
+  '2019',
+  '2018',
+  '2010s',
+  '2000s',
+];
+
+const LANGUAGE_OPTIONS = [
+  'ALL',
+  'English',
+  'Korean',
+  'Japanese',
+  'Chinese',
+  'Hindi',
+  'Spanish',
+  'French',
+  'German',
+];
+
+const DEFAULT_FILTERS: Required<CatalogFilters> = {
+  sort: 'RECOMMEND',
+  genre: 'ALL',
+  country: 'ALL',
+  year: 'ALL',
+  language: 'ALL',
+};
+
 export default function App() {
+  const {
+    user,
+    authReady,
+    authBusy,
+    authError,
+    watchlist,
+    watchProgress,
+    watchlistIds,
+    getProgressFor,
+    signInWithGoogle,
+    signOutUser,
+    toggleWatchlist,
+    deleteProgress,
+  } = useFirebase();
+
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [selectedItem, setSelectedItem] = useState<{
     item: MovieBoxItem;
@@ -43,28 +126,31 @@ export default function App() {
     episode?: number;
   } | null>(null);
 
-  // Home state
+  // Home Dashboard data (featured banners, trending movies, latest movies, extra deduplicated shelves)
   const [homeData, setHomeData] = useState<MovieBoxHomeResponse | null>(null);
   const [homeLoading, setHomeLoading] = useState(true);
   const [homeError, setHomeError] = useState<string | null>(null);
-  const [heroIdx, setHeroIdx] = useState(0);
+  const [trendingMovies, setTrendingMovies] = useState<MovieBoxItem[]>([]);
+  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [latestMovies, setLatestMovies] = useState<MovieBoxItem[]>([]);
+  const [latestLoading, setLatestLoading] = useState(true);
 
-  // Movies & TV Series catalog state
+  // Movies & TV Series filtered catalog state
+  const [moviesFilters, setMoviesFilters] = useState<Required<CatalogFilters>>(DEFAULT_FILTERS);
   const [moviesItems, setMoviesItems] = useState<MovieBoxItem[]>([]);
   const [moviesPage, setMoviesPage] = useState(1);
   const [moviesTotal, setMoviesTotal] = useState(0);
-  const [moviesSort, setMoviesSort] = useState<CatalogSort>('RECOMMEND');
   const [moviesLoading, setMoviesLoading] = useState(false);
   const [moviesError, setMoviesError] = useState<string | null>(null);
 
+  const [seriesFilters, setSeriesFilters] = useState<Required<CatalogFilters>>(DEFAULT_FILTERS);
   const [seriesItems, setSeriesItems] = useState<MovieBoxItem[]>([]);
   const [seriesPage, setSeriesPage] = useState(1);
   const [seriesTotal, setSeriesTotal] = useState(0);
-  const [seriesSort, setSeriesSort] = useState<CatalogSort>('RECOMMEND');
   const [seriesLoading, setSeriesLoading] = useState(false);
   const [seriesError, setSeriesError] = useState<string | null>(null);
 
-  // Search & autocomplete state
+  // Prominent search state
   const [searchInput, setSearchInput] = useState('');
   const [suggestions, setSuggestions] = useState<MovieBoxSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -74,14 +160,12 @@ export default function App() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
-  // Clear legacy storage keys once if present
+  // Clean up legacy local storage once
   useEffect(() => {
     try {
       for (let i = localStorage.length - 1; i >= 0; i -= 1) {
         const key = localStorage.key(i);
-        if (key && key.startsWith('yocinema_')) {
-          localStorage.removeItem(key);
-        }
+        if (key && key.startsWith('yocinema_')) localStorage.removeItem(key);
       }
       if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
         indexedDB.deleteDatabase('yocinema_axis_db');
@@ -92,76 +176,103 @@ export default function App() {
     }
   }, []);
 
-  // Load Home feed
-  const loadHome = useCallback(async () => {
+  const loadHomeDashboard = useCallback(async () => {
     setHomeLoading(true);
+    setTrendingLoading(true);
+    setLatestLoading(true);
     setHomeError(null);
-    try {
-      const data = await getMovieBoxHome();
-      setHomeData(data);
-      setHeroIdx(0);
-    } catch (err) {
-      setHomeError(err instanceof Error ? err.message : 'Failed to load MovieBox home feed.');
-    } finally {
-      setHomeLoading(false);
+
+    const [homeRes, trendingRes, latestRes] = await Promise.allSettled([
+      getMovieBoxHome(),
+      getMovieBoxCatalog('movies', 1, { sort: 'HOTTEST' }, 18),
+      getMovieBoxCatalog('movies', 1, { sort: 'LATEST' }, 18),
+    ]);
+
+    if (homeRes.status === 'fulfilled') {
+      setHomeData(homeRes.value);
+    } else {
+      setHomeData(null);
+    }
+    setHomeLoading(false);
+
+    if (trendingRes.status === 'fulfilled') {
+      setTrendingMovies(trendingRes.value.items);
+    }
+    setTrendingLoading(false);
+
+    if (latestRes.status === 'fulfilled') {
+      setLatestMovies(latestRes.value.items);
+    }
+    setLatestLoading(false);
+
+    if (
+      homeRes.status === 'rejected' &&
+      trendingRes.status === 'rejected' &&
+      latestRes.status === 'rejected'
+    ) {
+      setHomeError('Unable to load MovieBox dashboard right now. Please try again.');
     }
   }, []);
 
   useEffect(() => {
-    void loadHome();
-  }, [loadHome]);
+    void loadHomeDashboard();
+  }, [loadHomeDashboard]);
 
-  // Load Movies catalog
-  const loadMovies = useCallback(async (page: number, sort: CatalogSort, append: boolean) => {
-    setMoviesLoading(true);
-    setMoviesError(null);
-    try {
-      const data = await getMovieBoxCatalog('movies', page, sort, 24);
-      setMoviesPage(data.page);
-      setMoviesTotal(data.total);
-      setMoviesItems((prev) => {
-        if (!append) return data.items;
-        const seen = new Set(prev.map((x) => x.subject_id));
-        return [...prev, ...data.items.filter((x) => !seen.has(x.subject_id))];
-      });
-    } catch (err) {
-      setMoviesError(err instanceof Error ? err.message : 'Failed to load movies.');
-    } finally {
-      setMoviesLoading(false);
-    }
-  }, []);
+  const loadMovies = useCallback(
+    async (page: number, filters: Required<CatalogFilters>, append: boolean) => {
+      setMoviesLoading(true);
+      setMoviesError(null);
+      try {
+        const data = await getMovieBoxCatalog('movies', page, filters, 24);
+        setMoviesPage(data.page);
+        setMoviesTotal(data.total);
+        setMoviesItems((prev) => {
+          if (!append) return data.items;
+          const seen = new Set(prev.map((x) => x.subject_id));
+          return [...prev, ...data.items.filter((x) => !seen.has(x.subject_id))];
+        });
+      } catch (err) {
+        setMoviesError(err instanceof Error ? err.message : 'Failed to load movies.');
+      } finally {
+        setMoviesLoading(false);
+      }
+    },
+    []
+  );
 
-  // Load TV Series catalog
-  const loadSeries = useCallback(async (page: number, sort: CatalogSort, append: boolean) => {
-    setSeriesLoading(true);
-    setSeriesError(null);
-    try {
-      const data = await getMovieBoxCatalog('tv-series', page, sort, 24);
-      setSeriesPage(data.page);
-      setSeriesTotal(data.total);
-      setSeriesItems((prev) => {
-        if (!append) return data.items;
-        const seen = new Set(prev.map((x) => x.subject_id));
-        return [...prev, ...data.items.filter((x) => !seen.has(x.subject_id))];
-      });
-    } catch (err) {
-      setSeriesError(err instanceof Error ? err.message : 'Failed to load TV series.');
-    } finally {
-      setSeriesLoading(false);
-    }
-  }, []);
+  const loadSeries = useCallback(
+    async (page: number, filters: Required<CatalogFilters>, append: boolean) => {
+      setSeriesLoading(true);
+      setSeriesError(null);
+      try {
+        const data = await getMovieBoxCatalog('tv-series', page, filters, 24);
+        setSeriesPage(data.page);
+        setSeriesTotal(data.total);
+        setSeriesItems((prev) => {
+          if (!append) return data.items;
+          const seen = new Set(prev.map((x) => x.subject_id));
+          return [...prev, ...data.items.filter((x) => !seen.has(x.subject_id))];
+        });
+      } catch (err) {
+        setSeriesError(err instanceof Error ? err.message : 'Failed to load TV series.');
+      } finally {
+        setSeriesLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (activeTab === 'movies' && moviesItems.length === 0 && !moviesLoading) {
-      void loadMovies(1, moviesSort, false);
+      void loadMovies(1, moviesFilters, false);
     }
-  }, [activeTab, moviesItems.length, moviesLoading, moviesSort, loadMovies]);
+  }, [activeTab, moviesItems.length, moviesLoading, moviesFilters, loadMovies]);
 
   useEffect(() => {
     if (activeTab === 'tv-series' && seriesItems.length === 0 && !seriesLoading) {
-      void loadSeries(1, seriesSort, false);
+      void loadSeries(1, seriesFilters, false);
     }
-  }, [activeTab, seriesItems.length, seriesLoading, seriesSort, loadSeries]);
+  }, [activeTab, seriesItems.length, seriesLoading, seriesFilters, loadSeries]);
 
   // Debounced search autocomplete
   useEffect(() => {
@@ -174,14 +285,12 @@ export default function App() {
     const timer = window.setTimeout(() => {
       getMovieBoxSuggestions(trimmed, controller.signal)
         .then((list) => {
-          if (!controller.signal.aborted) {
-            setSuggestions(list.slice(0, 7));
-          }
+          if (!controller.signal.aborted) setSuggestions(list.slice(0, 7));
         })
         .catch(() => {
           if (!controller.signal.aborted) setSuggestions([]);
         });
-    }, 240);
+    }, 220);
 
     return () => {
       window.clearTimeout(timer);
@@ -189,7 +298,6 @@ export default function App() {
     };
   }, [searchInput]);
 
-  // Close suggestions dropdown on outside click
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
@@ -205,8 +313,8 @@ export default function App() {
     if (!trimmed) return;
     setShowSuggestions(false);
     setSelectedItem(null);
+    setActiveTab('home');
 
-    // Direct numeric subject_id jump
     if (isNumericSubjectId(trimmed)) {
       setSearchQuery(null);
       setSelectedItem({
@@ -243,61 +351,220 @@ export default function App() {
     }
   }, []);
 
-  const openItem = useCallback((item: MovieBoxItem, season?: number, episode?: number) => {
-    setShowSuggestions(false);
-    setSelectedItem({ item, season, episode });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const openItem = useCallback(
+    (item: MovieBoxItem, season?: number, episode?: number) => {
+      setShowSuggestions(false);
+      const saved = getProgressFor(item.subject_id);
+      const startSe =
+        season ?? (item.subject_type === 2 && saved && saved.season > 0 ? saved.season : undefined);
+      const startEp =
+        episode ?? (item.subject_type === 2 && saved && saved.episode > 0 ? saved.episode : undefined);
+      setSelectedItem({ item, season: startSe, episode: startEp });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [getProgressFor]
+  );
 
   const handleTabChange = (tab: TabKey) => {
     setActiveTab(tab);
     setSelectedItem(null);
-    setSearchQuery(null);
-    setShowSuggestions(false);
+    if (tab !== 'home') {
+      setShowSuggestions(false);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleRefresh = () => {
-    if (activeTab === 'home') {
-      void loadHome();
-    } else if (activeTab === 'movies') {
-      void loadMovies(1, moviesSort, false);
-    } else if (activeTab === 'tv-series') {
-      void loadSeries(1, seriesSort, false);
-    } else if (searchQuery) {
-      void executeSearch(searchQuery);
+  const heroItems = useMemo(() => {
+    const out: MovieBoxItem[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (item: MovieBoxItem) => {
+      if (!item.subject_id || seen.has(item.subject_id)) return;
+      seen.add(item.subject_id);
+      out.push(item);
+    };
+    for (const b of homeData?.banners ?? []) {
+      if (b.banner_image || b.cover) pushUnique(b);
     }
+    for (const t of trendingMovies) {
+      if (out.length >= 8) break;
+      if (t.cover) pushUnique(t);
+    }
+    return out.slice(0, 8);
+  }, [homeData?.banners, trendingMovies]);
+
+  const activeContinueWatching = useMemo(
+    () => watchProgress.filter((p) => !p.completed).slice(0, 12),
+    [watchProgress]
+  );
+
+  const hasActiveFilter = (f: Required<CatalogFilters>) =>
+    f.sort !== 'RECOMMEND' ||
+    f.genre !== 'ALL' ||
+    f.country !== 'ALL' ||
+    f.year !== 'ALL' ||
+    f.language !== 'ALL';
+
+  const renderFilterBar = (
+    filters: Required<CatalogFilters>,
+    onChange: (next: Required<CatalogFilters>) => void
+  ) => (
+    <div className="mb-6 flex flex-wrap items-center gap-2.5 border-b border-white/10 pb-4">
+      <select
+        value={filters.sort}
+        onChange={(e) => onChange({ ...filters, sort: e.target.value as CatalogSort })}
+        aria-label="Sort"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+      >
+        {SORT_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <select
+        value={filters.genre}
+        onChange={(e) => onChange({ ...filters, genre: e.target.value })}
+        aria-label="Genre"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+      >
+        {GENRE_OPTIONS.map((g) => (
+          <option key={g} value={g}>
+            {g === 'ALL' ? 'All Genres' : g}
+          </option>
+        ))}
+      </select>
+      <select
+        value={filters.country}
+        onChange={(e) => onChange({ ...filters, country: e.target.value })}
+        aria-label="Country"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+      >
+        {COUNTRY_OPTIONS.map((c) => (
+          <option key={c} value={c}>
+            {c === 'ALL' ? 'All Countries' : c}
+          </option>
+        ))}
+      </select>
+      <select
+        value={filters.year}
+        onChange={(e) => onChange({ ...filters, year: e.target.value })}
+        aria-label="Year"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+      >
+        {YEAR_OPTIONS.map((y) => (
+          <option key={y} value={y}>
+            {y === 'ALL' ? 'All Years' : y}
+          </option>
+        ))}
+      </select>
+      <select
+        value={filters.language}
+        onChange={(e) => onChange({ ...filters, language: e.target.value })}
+        aria-label="Language"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+      >
+        {LANGUAGE_OPTIONS.map((l) => (
+          <option key={l} value={l}>
+            {l === 'ALL' ? 'All Languages' : l}
+          </option>
+        ))}
+      </select>
+      {hasActiveFilter(filters) && (
+        <button
+          type="button"
+          onClick={() => onChange(DEFAULT_FILTERS)}
+          className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+        >
+          Reset
+        </button>
+      )}
+    </div>
+  );
+
+  const renderContinueSection = () => {
+    if (!user || activeContinueWatching.length === 0) return null;
+    return (
+      <section className="mb-10">
+        <div className="mb-4 flex items-baseline justify-between">
+          <h2 className="font-display text-base font-semibold tracking-tight text-white">
+            Continue Watching
+          </h2>
+          <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+            {activeContinueWatching.length} synced
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {activeContinueWatching.map((p) => {
+            const pct = p.durationSec > 0 ? Math.round((p.positionSec / p.durationSec) * 100) : 0;
+            const label =
+              p.subjectType === 2
+                ? `S${p.season} E${p.episode} · ${formatClockTime(p.positionSec)}`
+                : formatClockTime(p.positionSec);
+            const item: MovieBoxItem = {
+              subject_id: p.subjectId,
+              title: p.title,
+              type: p.type,
+              subject_type: p.subjectType,
+              release_date: null,
+              year: p.year || null,
+              imdb_rating: p.imdbRating || null,
+              genre: null,
+              country: null,
+              cover: p.cover || null,
+              detail_path: p.detailPath || null,
+              language: null,
+              duration: p.durationSec || null,
+            };
+            return (
+              <div key={p.subjectId} className="relative">
+                <PosterCard
+                  item={item}
+                  onSelect={() => openItem(item, p.season, p.episode)}
+                  progressPercent={pct}
+                  subtitleLabel={label}
+                />
+                <button
+                  type="button"
+                  onClick={() => void deleteProgress(p.subjectId)}
+                  aria-label={`Remove ${p.title} from Continue Watching`}
+                  className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-black/65 text-zinc-300 backdrop-blur-sm transition-colors hover:bg-black/90 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
   };
 
-  const banners = useMemo(() => homeData?.banners ?? [], [homeData]);
-  const activeBanner = banners[heroIdx] ?? null;
-  const activeBannerCover = isSafeHttpsUrl(activeBanner?.banner_image || activeBanner?.cover);
-
   return (
-    <div className="min-h-screen bg-[#08090B] text-[#F4F4F5]">
-      {/* Sticky 3-Zone Header */}
+    <div className="flex min-h-screen flex-col bg-[#08090B] text-[#F4F4F5]">
+      {/* Minimal Sticky 3-Zone Header */}
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#08090B]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          {/* Left: Wordmark */}
+        <div className="mx-auto flex h-15 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <button
             type="button"
-            onClick={() => handleTabChange('home')}
-            className="shrink-0 whitespace-nowrap font-display text-lg font-bold tracking-tight text-white transition-opacity hover:opacity-85"
+            onClick={() => {
+              setSearchQuery(null);
+              handleTabChange('home');
+            }}
+            className="shrink-0 whitespace-nowrap font-display text-lg font-bold tracking-tight text-white hover:opacity-85"
           >
             MovieBox
           </button>
 
-          {/* Center: Navigation */}
           <nav className="hidden items-center gap-6 md:flex">
             {(
               [
                 { key: 'home', label: 'Home' },
                 { key: 'movies', label: 'Movies' },
                 { key: 'tv-series', label: 'TV Series' },
-                { key: 'tester', label: 'API Tester' },
+                { key: 'mylist', label: 'My List' },
               ] as Array<{ key: TabKey; label: string }>
             ).map((nav) => {
-              const active = !selectedItem && !searchQuery && activeTab === nav.key;
+              const active = !selectedItem && activeTab === nav.key;
               return (
                 <button
                   key={nav.key}
@@ -309,116 +576,54 @@ export default function App() {
                 >
                   {nav.label}
                   {active && (
-                    <span className="absolute inset-x-0 -bottom-[21px] h-[2px] bg-indigo-500" />
+                    <span className="absolute inset-x-0 -bottom-[19px] h-[2px] bg-indigo-500" />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Right: Search + Refresh */}
-          <div className="flex flex-1 items-center justify-end gap-2.5 md:flex-initial">
-            <div ref={searchBoxRef} className="relative w-full max-w-[260px]">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void executeSearch(searchInput);
-                }}
-                className="flex items-center rounded-lg border border-white/10 bg-[#101319] px-2.5 focus-within:border-indigo-500"
+          {/* Right: Google Account */}
+          <div className="flex shrink-0 items-center gap-2">
+            {!authReady ? (
+              <div className="h-8 w-20" />
+            ) : user ? (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void signOutUser()}
+                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/10 bg-[#101319] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
               >
-                <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onFocus={() => setShowSuggestions(true)}
-                  onChange={(e) => {
-                    setSearchInput(e.target.value);
-                    setShowSuggestions(true);
-                  }}
-                  placeholder="Search or paste ID..."
-                  className="w-full bg-transparent px-2 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
-                />
-                {searchInput && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchInput('');
-                      setSuggestions([]);
-                      setSearchQuery(null);
-                    }}
-                    className="text-zinc-500 hover:text-zinc-200"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </form>
-
-              {showSuggestions && suggestions.length > 0 && (
-                <div className="absolute right-0 top-full z-50 mt-1.5 w-72 overflow-hidden rounded-xl border border-white/10 bg-[#11141B] shadow-2xl">
-                  {suggestions.map((sug, i) => (
-                    <button
-                      key={`${sug.title}-${sug.subject_id}-${i}`}
-                      type="button"
-                      onClick={() => {
-                        setSearchInput(sug.title);
-                        if (sug.subject_id && isNumericSubjectId(sug.subject_id)) {
-                          openItem({
-                            subject_id: sug.subject_id,
-                            title: sug.title,
-                            type: sug.type === 'Series' ? 'Series' : 'Movie',
-                            subject_type: sug.type === 'Series' ? 2 : 1,
-                            release_date: null,
-                            year: null,
-                            imdb_rating: null,
-                            genre: null,
-                            country: null,
-                            cover: null,
-                            detail_path: sug.slug,
-                            language: null,
-                            duration: null,
-                          });
-                        } else {
-                          void executeSearch(sug.title);
-                        }
-                      }}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-zinc-200 transition-colors hover:bg-white/[0.06]"
-                    >
-                      <span className="truncate">{sug.title}</span>
-                      {sug.type && (
-                        <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-                          {sug.type}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={handleRefresh}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-[#101319] px-2.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
-              aria-label="Refresh feed"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
+                <span className="max-w-[110px] truncate">
+                  {user.displayName?.split(' ')[0] || 'Account'}
+                </span>
+                <LogOut className="h-3.5 w-3.5 text-zinc-400" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void signInWithGoogle()}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white transition-colors hover:bg-indigo-500 disabled:opacity-60"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Mobile Nav Row */}
+        {/* Mobile Nav */}
         <div className="flex items-center gap-5 overflow-x-auto border-t border-white/[0.05] px-4 py-2 md:hidden">
           {(
             [
               { key: 'home', label: 'Home' },
               { key: 'movies', label: 'Movies' },
               { key: 'tv-series', label: 'TV Series' },
-              { key: 'tester', label: 'API Tester' },
+              { key: 'mylist', label: 'My List' },
             ] as Array<{ key: TabKey; label: string }>
           ).map((nav) => {
-            const active = !selectedItem && !searchQuery && activeTab === nav.key;
+            const active = !selectedItem && activeTab === nav.key;
             return (
               <button
                 key={nav.key}
@@ -435,8 +640,14 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main>
+      {authError && (
+        <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-200">
+          {authError}
+        </div>
+      )}
+
+      {/* Main */}
+      <main className="flex-1">
         {selectedItem ? (
           <MovieBoxPlayer
             initialItem={selectedItem.item}
@@ -444,325 +655,255 @@ export default function App() {
             initialEpisode={selectedItem.episode}
             onBack={() => setSelectedItem(null)}
           />
-        ) : searchQuery ? (
-          <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-            <div className="mb-6 flex items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div>
-                <h1 className="font-display text-xl font-semibold text-white">
-                  Search: {searchQuery}
-                </h1>
-                {!searchLoading && (
-                  <p className="mt-1 font-mono text-xs text-zinc-500">
-                    {searchResults.length} results
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery(null);
-                  setSearchInput('');
-                }}
-                className="text-xs font-medium text-zinc-400 hover:text-white"
-              >
-                Clear Search
-              </button>
-            </div>
-
-            {searchLoading ? (
-              <div className="flex items-center justify-center py-24 text-zinc-400">
-                <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
-                Searching MovieBox...
-              </div>
-            ) : searchError ? (
-              <p className="py-12 text-center text-sm text-amber-400">{searchError}</p>
-            ) : searchResults.length === 0 ? (
-              <p className="py-16 text-center text-sm text-zinc-500">
-                No movies or TV series found for &ldquo;{searchQuery}&rdquo;.
-              </p>
-            ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {searchResults.map((item) => (
-                  <PosterCard key={item.subject_id} item={item} onSelect={(i) => openItem(i)} />
-                ))}
-              </div>
-            )}
-          </div>
         ) : activeTab === 'tester' ? (
           <ApiTester onOpenInPlayer={openItem} />
         ) : activeTab === 'movies' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
-              <div>
-                <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
-                  Movies
-                </h1>
-                <p className="mt-1 font-mono text-xs tabular-nums text-zinc-500">
-                  {moviesItems.length}
-                  {moviesTotal > moviesItems.length ? ` of ${moviesTotal.toLocaleString()}` : ''}{' '}
-                  titles
-                </p>
-              </div>
-              <label className="flex items-center gap-2 text-xs text-zinc-400">
-                <span>Sort</span>
-                <select
-                  value={moviesSort}
-                  onChange={(e) => {
-                    const next = e.target.value as CatalogSort;
-                    setMoviesSort(next);
-                    void loadMovies(1, next, false);
-                  }}
-                  className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                >
-                  {SORT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className="mb-4 flex items-baseline justify-between">
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
+                Movies
+              </h1>
+              <span className="font-mono text-xs tabular-nums text-zinc-500">
+                {moviesItems.length}
+                {moviesTotal > moviesItems.length ? ` of ${moviesTotal.toLocaleString()}` : ''}
+              </span>
             </div>
 
-            {moviesError && (
-              <p className="mb-4 text-sm text-amber-400">{moviesError}</p>
-            )}
+            {renderFilterBar(moviesFilters, (next) => {
+              setMoviesFilters(next);
+              void loadMovies(1, next, false);
+            })}
+
+            {moviesError && <p className="mb-4 text-sm text-amber-400">{moviesError}</p>}
 
             {moviesLoading && moviesItems.length === 0 ? (
               <div className="flex items-center justify-center py-24 text-zinc-400">
                 <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
                 Loading movies...
               </div>
+            ) : moviesItems.length === 0 ? (
+              <p className="py-16 text-center text-sm text-zinc-500">
+                No movies matched these filters.
+              </p>
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                   {moviesItems.map((item) => (
-                    <PosterCard key={item.subject_id} item={item} onSelect={(i) => openItem(i)} />
+                    <PosterCard
+                      key={item.subject_id}
+                      item={item}
+                      onSelect={(i) => openItem(i)}
+                      isSaved={watchlistIds.has(item.subject_id)}
+                      onToggleSave={(i) => void toggleWatchlist(i)}
+                    />
                   ))}
                 </div>
-                {moviesItems.length > 0 && (
-                  <div className="mt-10 flex justify-center">
-                    <button
-                      type="button"
-                      disabled={moviesLoading}
-                      onClick={() => void loadMovies(moviesPage + 1, moviesSort, true)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/30 hover:bg-[#191D26] disabled:opacity-50"
-                    >
-                      {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Load More Movies
-                    </button>
-                  </div>
-                )}
+                <div className="mt-10 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={moviesLoading}
+                    onClick={() => void loadMovies(moviesPage + 1, moviesFilters, true)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                  >
+                    {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Load More Movies
+                  </button>
+                </div>
               </>
             )}
           </div>
         ) : activeTab === 'tv-series' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
-              <div>
-                <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
-                  TV Series
-                </h1>
-                <p className="mt-1 font-mono text-xs tabular-nums text-zinc-500">
-                  {seriesItems.length}
-                  {seriesTotal > seriesItems.length ? ` of ${seriesTotal.toLocaleString()}` : ''}{' '}
-                  titles
-                </p>
-              </div>
-              <label className="flex items-center gap-2 text-xs text-zinc-400">
-                <span>Sort</span>
-                <select
-                  value={seriesSort}
-                  onChange={(e) => {
-                    const next = e.target.value as CatalogSort;
-                    setSeriesSort(next);
-                    void loadSeries(1, next, false);
-                  }}
-                  className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                >
-                  {SORT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className="mb-4 flex items-baseline justify-between">
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
+                TV Series
+              </h1>
+              <span className="font-mono text-xs tabular-nums text-zinc-500">
+                {seriesItems.length}
+                {seriesTotal > seriesItems.length ? ` of ${seriesTotal.toLocaleString()}` : ''}
+              </span>
             </div>
 
-            {seriesError && (
-              <p className="mb-4 text-sm text-amber-400">{seriesError}</p>
-            )}
+            {renderFilterBar(seriesFilters, (next) => {
+              setSeriesFilters(next);
+              void loadSeries(1, next, false);
+            })}
+
+            {seriesError && <p className="mb-4 text-sm text-amber-400">{seriesError}</p>}
 
             {seriesLoading && seriesItems.length === 0 ? (
               <div className="flex items-center justify-center py-24 text-zinc-400">
                 <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
                 Loading TV series...
               </div>
+            ) : seriesItems.length === 0 ? (
+              <p className="py-16 text-center text-sm text-zinc-500">
+                No TV series matched these filters.
+              </p>
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                   {seriesItems.map((item) => (
-                    <PosterCard key={item.subject_id} item={item} onSelect={(i) => openItem(i)} />
+                    <PosterCard
+                      key={item.subject_id}
+                      item={item}
+                      onSelect={(i) => openItem(i)}
+                      isSaved={watchlistIds.has(item.subject_id)}
+                      onToggleSave={(i) => void toggleWatchlist(i)}
+                    />
                   ))}
                 </div>
-                {seriesItems.length > 0 && (
-                  <div className="mt-10 flex justify-center">
-                    <button
-                      type="button"
-                      disabled={seriesLoading}
-                      onClick={() => void loadSeries(seriesPage + 1, seriesSort, true)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/30 hover:bg-[#191D26] disabled:opacity-50"
-                    >
-                      {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Load More TV Series
-                    </button>
-                  </div>
-                )}
+                <div className="mt-10 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={seriesLoading}
+                    onClick={() => void loadSeries(seriesPage + 1, seriesFilters, true)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                  >
+                    {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Load More TV Series
+                  </button>
+                </div>
               </>
             )}
           </div>
-        ) : (
-          /* Home Feed */
-          <div className="pb-16">
-            {homeLoading ? (
-              <div className="flex items-center justify-center py-36 text-zinc-400">
-                <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
-                Loading MovieBox catalog...
-              </div>
-            ) : homeError ? (
-              <div className="mx-auto max-w-md px-6 py-28 text-center">
-                <p className="text-sm text-amber-400">{homeError}</p>
+        ) : activeTab === 'mylist' ? (
+          <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+            <h1 className="mb-6 font-display text-2xl font-semibold tracking-tight text-white">
+              My List
+            </h1>
+            {!user ? (
+              <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#0F1116] p-8 text-center">
+                <Bookmark className="mx-auto h-7 w-7 text-indigo-400" />
+                <h2 className="mt-3 font-display text-lg font-semibold text-white">
+                  Sync across devices
+                </h2>
+                <p className="mt-2 text-sm text-zinc-400">
+                  Sign in with Google to keep your saved movies, TV series, and exact resume
+                  timestamps synced everywhere.
+                </p>
                 <button
                   type="button"
-                  onClick={() => void loadHome()}
-                  className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+                  disabled={authBusy}
+                  onClick={() => void signInWithGoogle()}
+                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
                 >
-                  Retry
+                  <LogIn className="h-4 w-4" />
+                  Continue with Google
                 </button>
               </div>
             ) : (
               <>
-                {/* Featured Hero Stage */}
-                {activeBanner && (
-                  <section className="relative w-full overflow-hidden border-b border-white/[0.06] bg-[#0B0D12]">
-                    {activeBannerCover && (
-                      <img
-                        src={activeBannerCover}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="absolute inset-0 h-full w-full object-cover object-center opacity-45"
-                      />
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-r from-[#08090B] via-[#08090B]/80 to-[#08090B]/30" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#08090B] via-transparent to-[#08090B]/30" />
-
-                    <div className="relative mx-auto flex min-h-[360px] max-w-[1360px] flex-col justify-end px-4 py-12 sm:min-h-[420px] sm:px-6 lg:px-8">
-                      <div className="max-w-xl">
-                        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-400">
-                          {[
-                            activeBanner.type,
-                            activeBanner.year,
-                            activeBanner.imdb_rating && activeBanner.imdb_rating !== '0'
-                              ? `IMDb ${activeBanner.imdb_rating}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">
-                          {activeBanner.title}
-                        </h1>
-                        {activeBanner.genre && (
-                          <p className="mt-2.5 text-sm text-zinc-300">{activeBanner.genre}</p>
-                        )}
-                        <div className="mt-6 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => openItem(activeBanner)}
-                            className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-zinc-200"
-                          >
-                            <Play className="h-4 w-4 fill-current" />
-                            Watch Now
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTabChange('tester')}
-                            className="rounded-lg border border-white/15 bg-black/40 px-4 py-2.5 text-sm font-medium text-zinc-100 backdrop-blur-sm transition-colors hover:border-white/30"
-                          >
-                            Open API Tester
-                          </button>
-                        </div>
-                      </div>
-
-                      {banners.length > 1 && (
-                        <div className="mt-8 flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            {banners.map((b, idx) => (
-                              <button
-                                key={`${b.subject_id}-${idx}`}
-                                type="button"
-                                onClick={() => setHeroIdx(idx)}
-                                aria-label={`Show banner ${idx + 1}`}
-                                className={`h-1 rounded-full transition-all ${
-                                  idx === heroIdx ? 'w-7 bg-white' : 'w-2 bg-white/30 hover:bg-white/50'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setHeroIdx((i) => (i - 1 + banners.length) % banners.length)
-                              }
-                              aria-label="Previous featured title"
-                              className="rounded-lg border border-white/15 bg-black/40 p-1.5 text-zinc-200 hover:border-white/30"
-                            >
-                              <ChevronLeft className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setHeroIdx((i) => (i + 1) % banners.length)}
-                              aria-label="Next featured title"
-                              className="rounded-lg border border-white/15 bg-black/40 p-1.5 text-zinc-200 hover:border-white/30"
-                            >
-                              <ChevronRight className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                )}
-
-                {/* Curated Shelves */}
-                <div className="mx-auto max-w-[1360px] space-y-12 px-4 pt-10 sm:px-6 lg:px-8">
-                  {(homeData?.sections ?? []).map((section, sectionIdx) => (
-                    <section key={`${section.title}-${sectionIdx}`}>
-                      <div className="mb-4 flex items-baseline justify-between">
-                        <h2 className="font-display text-lg font-semibold tracking-tight text-white">
-                          {section.title}
-                        </h2>
-                        <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-                          {section.items.length} titles
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                        {section.items.slice(0, 12).map((item, itemIdx) => (
+                {renderContinueSection()}
+                <section>
+                  <div className="mb-4 flex items-baseline justify-between">
+                    <h2 className="font-display text-base font-semibold tracking-tight text-white">
+                      Saved Titles
+                    </h2>
+                    <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+                      {watchlist.length} saved
+                    </span>
+                  </div>
+                  {watchlist.length === 0 ? (
+                    <p className="py-12 text-center text-sm text-zinc-500">
+                      Nothing saved yet. Click the bookmark icon on any poster or inside the player.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {watchlist.map((w) => {
+                        const item: MovieBoxItem = {
+                          subject_id: w.subjectId,
+                          title: w.title,
+                          type: w.type,
+                          subject_type: w.subjectType,
+                          release_date: null,
+                          year: w.year || null,
+                          imdb_rating: w.imdbRating || null,
+                          genre: w.genre || null,
+                          country: w.country || null,
+                          cover: w.cover || null,
+                          detail_path: w.detailPath || null,
+                          language: null,
+                          duration: null,
+                        };
+                        return (
                           <PosterCard
-                            key={`${section.title}-${sectionIdx}-${item.subject_id}-${itemIdx}`}
+                            key={w.subjectId}
                             item={item}
                             onSelect={(i) => openItem(i)}
+                            isSaved
+                            onToggleSave={(i) => void toggleWatchlist(i)}
                           />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               </>
             )}
           </div>
+        ) : (
+          <HomeDashboard
+            heroItems={heroItems}
+            trendingMovies={trendingMovies}
+            latestMovies={latestMovies}
+            extraSections={homeData?.sections ?? []}
+            loading={homeLoading}
+            trendingLoading={trendingLoading}
+            latestLoading={latestLoading}
+            error={homeError}
+            onRetry={() => void loadHomeDashboard()}
+            onPlay={(item) => openItem(item)}
+            watchlistIds={watchlistIds}
+            onToggleSave={(item) => void toggleWatchlist(item)}
+            onBrowseTrending={() => {
+              const next: Required<CatalogFilters> = { ...DEFAULT_FILTERS, sort: 'HOTTEST' };
+              setMoviesFilters(next);
+              setMoviesItems([]);
+              handleTabChange('movies');
+              void loadMovies(1, next, false);
+            }}
+            onBrowseLatest={() => {
+              const next: Required<CatalogFilters> = { ...DEFAULT_FILTERS, sort: 'LATEST' };
+              setMoviesFilters(next);
+              setMoviesItems([]);
+              handleTabChange('movies');
+              void loadMovies(1, next, false);
+            }}
+            continueSection={renderContinueSection()}
+            searchInput={searchInput}
+            onSearchInputChange={setSearchInput}
+            suggestions={suggestions}
+            showSuggestions={showSuggestions}
+            onShowSuggestionsChange={setShowSuggestions}
+            onExecuteSearch={(raw) => void executeSearch(raw)}
+            searchQuery={searchQuery}
+            searchResults={searchResults}
+            searchLoading={searchLoading}
+            searchError={searchError}
+            onClearSearch={() => {
+              setSearchQuery(null);
+              setSearchInput('');
+              setSuggestions([]);
+            }}
+            searchBoxRef={searchBoxRef}
+          />
         )}
       </main>
+
+      {/* Subtle Minimal Footer with tucked-away API Tester */}
+      <footer className="border-t border-white/[0.06] py-5">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
+          <span>MovieBox</span>
+          <button
+            type="button"
+            onClick={() => handleTabChange(activeTab === 'tester' ? 'home' : 'tester')}
+            className="text-zinc-500 transition-colors hover:text-zinc-200"
+          >
+            {activeTab === 'tester' ? 'Back to Home' : 'API Inspector'}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

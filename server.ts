@@ -1004,11 +1004,31 @@ class MovieBoxEngine {
     return liveSubs;
   }
 
-  async getFilteredCatalog(channelId: 1 | 2, page = 1, perPage = 24, sort = 'RECOMMEND') {
+  async getFilteredCatalog(
+    channelId: 1 | 2,
+    page = 1,
+    perPage = 24,
+    sort = 'RECOMMEND',
+    genre = 'ALL',
+    country = 'ALL',
+    year = 'ALL',
+    language = 'ALL'
+  ) {
     const safeSort = ['RECOMMEND', 'HOTTEST', 'LATEST', 'RATING'].includes(sort)
       ? sort
       : 'RECOMMEND';
-    const cacheKey = `filter:${channelId}:${page}:${perPage}:${safeSort}`;
+    const safeFilterVal = (val: string, maxLen = 40): string => {
+      const cleaned = val.trim();
+      if (!cleaned || cleaned.toUpperCase() === 'ALL') return 'ALL';
+      return /^[a-zA-Z0-9\s\-&/().]+$/.test(cleaned) && cleaned.length <= maxLen
+        ? cleaned
+        : 'ALL';
+    };
+    const safeGenre = safeFilterVal(genre);
+    const safeCountry = safeFilterVal(country);
+    const safeYear = safeFilterVal(year, 12);
+    const safeLanguage = safeFilterVal(language);
+    const cacheKey = `filter:${channelId}:${page}:${perPage}:${safeSort}:${safeGenre}:${safeCountry}:${safeYear}:${safeLanguage}`;
     const cached = getCached<{
       page: number;
       per_page: number;
@@ -1017,6 +1037,57 @@ class MovieBoxEngine {
     }>(cacheKey);
     if (cached) return cached;
 
+    const safeSortMap: Record<string, string> = {
+      RECOMMEND: 'ForYou',
+      HOTTEST: 'Hottest',
+      LATEST: 'Latest',
+      RATING: 'Rating',
+    };
+    const upstreamSort = safeSortMap[safeSort] || 'ForYou';
+
+    const countryAliasMap: Record<string, string> = {
+      'south korea': 'Korea',
+      korea: 'Korea',
+      usa: 'United States',
+      uk: 'United Kingdom',
+    };
+    let upstreamCountry =
+      safeCountry !== 'ALL'
+        ? countryAliasMap[safeCountry.toLowerCase()] || safeCountry
+        : 'All';
+
+    // Upstream /subject/filter supports `classify` for Hindi/French dubs and country for regional languages
+    let upstreamClassify = 'All';
+    if (safeLanguage !== 'ALL') {
+      const langLower = safeLanguage.toLowerCase();
+      if (langLower === 'hindi') {
+        upstreamClassify = 'Hindi dub';
+      } else if (langLower === 'french') {
+        upstreamClassify = 'French dub';
+      } else if (upstreamCountry === 'All') {
+        const languageCountryFallback: Record<string, string> = {
+          english: 'United States',
+          korean: 'Korea',
+          japanese: 'Japan',
+          chinese: 'China',
+          spanish: 'Spain',
+          german: 'Germany',
+        };
+        upstreamCountry = languageCountryFallback[langLower] || 'All';
+      }
+    }
+
+    const requestBody: Record<string, unknown> = {
+      channelId,
+      sort: upstreamSort,
+      page,
+      perPage,
+    };
+    if (safeGenre !== 'ALL') requestBody.genre = safeGenre;
+    if (upstreamCountry !== 'All') requestBody.country = upstreamCountry;
+    if (safeYear !== 'ALL') requestBody.year = safeYear;
+    if (upstreamClassify !== 'All') requestBody.classify = upstreamClassify;
+
     const resp = await fetch(`${API_BASE}/subject/filter`, {
       method: 'POST',
       headers: {
@@ -1024,12 +1095,7 @@ class MovieBoxEngine {
         Referer: 'https://moviebox.ph/',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        channelId,
-        filter: { sort: safeSort, genre: 'ALL', country: 'ALL', year: 'ALL', language: 'ALL' },
-        page,
-        perPage,
-      }),
+      body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(20000),
     });
 
@@ -1046,9 +1112,16 @@ class MovieBoxEngine {
     };
 
     const raw = json.data?.items || json.data?.subjects || [];
+    const seenIds = new Set<string>();
     const items = raw
       .map((s) => this.normalizeSubject(s))
-      .filter((s) => s.subject_id && (channelId === 1 ? s.subject_type === 1 : s.subject_type === 2));
+      .filter((s) => {
+        if (!s.subject_id || seenIds.has(s.subject_id)) return false;
+        const typeMatch = channelId === 1 ? s.subject_type === 1 : s.subject_type === 2;
+        if (!typeMatch) return false;
+        seenIds.add(s.subject_id);
+        return true;
+      });
 
     const result = {
       page,
@@ -1094,10 +1167,15 @@ class MovieBoxEngine {
 
     const opList = json.data?.operatingList || [];
     const banners: ReturnType<MovieBoxEngine['normalizeSubject']>[] = [];
-    const sections: Array<{
-      title: string;
-      items: ReturnType<MovieBoxEngine['normalizeSubject']>[];
-    }> = [];
+    const seenBannerIds = new Set<string>();
+    const sectionMap = new Map<
+      string,
+      {
+        title: string;
+        items: ReturnType<MovieBoxEngine['normalizeSubject']>[];
+        seenIds: Set<string>;
+      }
+    >();
 
     for (const op of opList) {
       if (op.type === 'BANNER' && Array.isArray(op.banner?.items)) {
@@ -1110,8 +1188,10 @@ class MovieBoxEngine {
           const bannerUrl = isSafeHttpsUrl(bannerImg?.url);
           if (
             normalized.subject_id &&
+            !seenBannerIds.has(normalized.subject_id) &&
             (normalized.subject_type === 1 || normalized.subject_type === 2)
           ) {
+            seenBannerIds.add(normalized.subject_id);
             banners.push({
               ...normalized,
               banner_image: bannerUrl,
@@ -1119,17 +1199,30 @@ class MovieBoxEngine {
           }
         }
       } else if (op.type === 'SUBJECTS_MOVIE' && Array.isArray(op.subjects) && op.subjects.length > 0) {
-        const cleanItems = op.subjects
-          .map((s) => this.normalizeSubject(s))
-          .filter((s) => s.subject_id && (s.subject_type === 1 || s.subject_type === 2));
-        if (cleanItems.length > 0) {
-          sections.push({
-            title: String(op.title || 'Featured'),
-            items: cleanItems,
-          });
+        const cleanTitle = String(op.title || 'Featured').trim();
+        const key = cleanTitle.toLowerCase();
+        let entry = sectionMap.get(key);
+        if (!entry) {
+          entry = { title: cleanTitle, items: [], seenIds: new Set<string>() };
+          sectionMap.set(key, entry);
+        }
+        for (const s of op.subjects) {
+          const norm = this.normalizeSubject(s);
+          if (
+            norm.subject_id &&
+            (norm.subject_type === 1 || norm.subject_type === 2) &&
+            !entry.seenIds.has(norm.subject_id)
+          ) {
+            entry.seenIds.add(norm.subject_id);
+            entry.items.push(norm);
+          }
         }
       }
     }
+
+    const sections = Array.from(sectionMap.values())
+      .filter((s) => s.items.length > 0)
+      .map(({ title, items }) => ({ title, items }));
 
     const result = { banners: banners.slice(0, 10), sections };
     setCached(cacheKey, result, CACHE_TTL.HOME);
@@ -1180,8 +1273,12 @@ async function startServer() {
     const page = Math.max(1, parsePositiveInt(req.query.page, 1, 200));
     const perPage = Math.max(1, parsePositiveInt(req.query.per_page, 24, 50));
     const sort = String(req.query.sort || 'RECOMMEND').toUpperCase();
+    const genre = String(req.query.genre || 'ALL');
+    const country = String(req.query.country || 'ALL');
+    const year = String(req.query.year || 'ALL');
+    const language = String(req.query.language || 'ALL');
     try {
-      const data = await engine.getFilteredCatalog(1, page, perPage, sort);
+      const data = await engine.getFilteredCatalog(1, page, perPage, sort, genre, country, year, language);
       res.json(data);
     } catch (err) {
       res.status(502).json({
@@ -1194,8 +1291,12 @@ async function startServer() {
     const page = Math.max(1, parsePositiveInt(req.query.page, 1, 200));
     const perPage = Math.max(1, parsePositiveInt(req.query.per_page, 24, 50));
     const sort = String(req.query.sort || 'RECOMMEND').toUpperCase();
+    const genre = String(req.query.genre || 'ALL');
+    const country = String(req.query.country || 'ALL');
+    const year = String(req.query.year || 'ALL');
+    const language = String(req.query.language || 'ALL');
     try {
-      const data = await engine.getFilteredCatalog(2, page, perPage, sort);
+      const data = await engine.getFilteredCatalog(2, page, perPage, sort, genre, country, year, language);
       res.json(data);
     } catch (err) {
       res.status(502).json({
@@ -1534,6 +1635,105 @@ async function startServer() {
         res.end();
         return;
       }
+
+      const nodeStream = Readable.fromWeb(upstream.body as unknown as NodeWebReadableStream);
+      nodeStream.on('error', () => {
+        res.off('close', onClose);
+        if (!res.headersSent) res.status(502).end();
+        else res.destroy();
+      });
+      nodeStream.on('end', () => {
+        res.off('close', onClose);
+      });
+      nodeStream.pipe(res);
+    } catch {
+      res.off('close', onClose);
+      if (!controller.signal.aborted && !res.headersSent) {
+        res.status(502).end();
+      }
+    }
+  });
+
+  // Strict SSRF-allowlisted MP4 download proxy with sanitized attachment filename
+  app.get('/api/moviebox/download', async (req, res) => {
+    const rawUrl = String(req.query.url || '').trim();
+    const parsed = isAllowedSubtitleHost(rawUrl);
+    if (!parsed) {
+      res.status(400).json({ error: 'Disallowed download host or URL.' });
+      return;
+    }
+
+    const rawName = String(req.query.filename || 'moviebox-video.mp4');
+    const safeStem = rawName
+      .replace(/\.mp4$/i, '')
+      .replace(/[^a-zA-Z0-9._\- ]+/g, '')
+      .trim()
+      .slice(0, 90);
+    const safeFilename = `${safeStem || 'moviebox-video'}.mp4`;
+
+    const controller = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on('close', onClose);
+
+    try {
+      let upstream: Response | null = null;
+      for (const referer of VIDEO_REFERERS) {
+        let currentUrl = parsed.toString();
+        let attempt: Response | null = null;
+        for (let hop = 0; hop < 4; hop += 1) {
+          const resp = await fetch(currentUrl, {
+            method: 'GET',
+            headers: {
+              'User-Agent': VIDEO_UA,
+              Referer: referer,
+              Accept: '*/*',
+            },
+            redirect: 'manual',
+            signal: controller.signal,
+          });
+          if (resp.status >= 300 && resp.status < 400) {
+            const loc = resp.headers.get('location');
+            if (!loc) {
+              attempt = null;
+              break;
+            }
+            const nextParsed = isAllowedSubtitleHost(new URL(loc, currentUrl).toString());
+            if (!nextParsed) {
+              res.off('close', onClose);
+              res.status(400).json({ error: 'Disallowed download redirect target.' });
+              return;
+            }
+            currentUrl = nextParsed.toString();
+            continue;
+          }
+          attempt = resp;
+          break;
+        }
+        if (!attempt) continue;
+        if (attempt.ok) {
+          upstream = attempt;
+          break;
+        }
+        attempt.body?.cancel().catch(() => {});
+        if (attempt.status !== 403 && attempt.status !== 429) {
+          upstream = attempt;
+          break;
+        }
+      }
+
+      if (!upstream || !upstream.ok || !upstream.body) {
+        res.off('close', onClose);
+        res.status(upstream ? upstream.status : 502).end();
+        return;
+      }
+
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
 
       const nodeStream = Readable.fromWeb(upstream.body as unknown as NodeWebReadableStream);
       nodeStream.on('error', () => {

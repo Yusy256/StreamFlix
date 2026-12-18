@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "WatchProgress": {
+      "title": "WatchProgress",
+      "description": "Per-user playback resume state for a movie or TV series episode, synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID owning this record."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30,
+          "pattern": "^[0-9]+$",
+          "description": "MovieBox numeric subject identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Display title of the movie or series."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Movie", "Series"],
+          "description": "Content type label."
+        },
+        "subjectType": {
+          "type": "number",
+          "description": "Numeric MovieBox type (1 = Movie, 2 = Series)."
+        },
+        "season": {
+          "type": "number",
+          "description": "Season number (0 for movies, >=1 for series)."
+        },
+        "episode": {
+          "type": "number",
+          "description": "Episode number (0 for movies, >=1 for series)."
+        },
+        "positionSec": {
+          "type": "number",
+          "description": "Last saved playback position in seconds."
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Known total video duration in seconds."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the movie or episode was finished (>=95%)."
+        },
+        "cover": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "HTTPS poster image URL or empty string."
+        },
+        "detailPath": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "MovieBox detail slug or empty string."
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Release year string or empty string."
+        },
+        "imdbRating": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "IMDb rating string or empty string."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync."
+        }
+      },
+      "required": [
+        "ownerId",
+        "subjectId",
+        "title",
+        "type",
+        "subjectType",
+        "season",
+        "episode",
+        "positionSec",
+        "durationSec",
+        "completed",
+        "cover",
+        "detailPath",
+        "year",
+        "imdbRating",
+        "updatedAt"
+      ]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "A movie or TV series saved to a user's personal My List.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID owning this record."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30,
+          "pattern": "^[0-9]+$",
+          "description": "MovieBox numeric subject identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Display title of the movie or series."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Movie", "Series"],
+          "description": "Content type label."
+        },
+        "subjectType": {
+          "type": "number",
+          "description": "Numeric MovieBox type (1 = Movie, 2 = Series)."
+        },
+        "cover": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "HTTPS poster image URL or empty string."
+        },
+        "detailPath": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "MovieBox detail slug or empty string."
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Release year string or empty string."
+        },
+        "imdbRating": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "IMDb rating string or empty string."
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Genre label or empty string."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Country label or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when saved to My List."
+        }
+      },
+      "required": [
+        "ownerId",
+        "subjectId",
+        "title",
+        "type",
+        "subjectType",
+        "cover",
+        "detailPath",
+        "year",
+        "imdbRating",
+        "genre",
+        "country",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/watchProgress/{itemKey}": {
+      "schema": { "$ref": "#/entities/WatchProgress" },
+      "description": "Per-user Continue Watching progress records, keyed by numeric subjectId."
+    },
+    "/users/{userId}/watchlist/{subjectId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "Per-user My List saved movies and TV series, keyed by numeric subjectId."
+    }
+  }
+}

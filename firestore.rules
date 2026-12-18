@@ -1,0 +1,215 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSubjectId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 30 && id.matches('^[0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalHttpsUrl(val) {
+      return val is string && val.size() <= 500 && (val == '' || val.matches('^https://.+'));
+    }
+
+    function isValidWatchProgress(data, userId, itemKey) {
+      return data.keys().hasAll([
+          'ownerId',
+          'subjectId',
+          'title',
+          'type',
+          'subjectType',
+          'season',
+          'episode',
+          'positionSec',
+          'durationSec',
+          'completed',
+          'cover',
+          'detailPath',
+          'year',
+          'imdbRating',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'subjectId',
+          'title',
+          'type',
+          'subjectType',
+          'season',
+          'episode',
+          'positionSec',
+          'durationSec',
+          'completed',
+          'cover',
+          'detailPath',
+          'year',
+          'imdbRating',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidSubjectId(data.subjectId)
+        && data.subjectId == itemKey
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.type in ['Movie', 'Series']
+        && data.subjectType is int && (data.subjectType == 1 || data.subjectType == 2)
+        && data.season is int && data.season >= 0 && data.season <= 200
+        && data.episode is int && data.episode >= 0 && data.episode <= 5000
+        && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 86400
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.completed is bool
+        && isOptionalHttpsUrl(data.cover)
+        && data.detailPath is string && data.detailPath.size() <= 200
+        && data.year is string && data.year.size() <= 10
+        && data.imdbRating is string && data.imdbRating.size() <= 10
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWatchlistItem(data, userId, subjectId, isCreate) {
+      return data.keys().hasAll([
+          'ownerId',
+          'subjectId',
+          'title',
+          'type',
+          'subjectType',
+          'cover',
+          'detailPath',
+          'year',
+          'imdbRating',
+          'genre',
+          'country',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'subjectId',
+          'title',
+          'type',
+          'subjectType',
+          'cover',
+          'detailPath',
+          'year',
+          'imdbRating',
+          'genre',
+          'country',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidSubjectId(data.subjectId)
+        && data.subjectId == subjectId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.type in ['Movie', 'Series']
+        && data.subjectType is int && (data.subjectType == 1 || data.subjectType == 2)
+        && isOptionalHttpsUrl(data.cover)
+        && data.detailPath is string && data.detailPath.size() <= 200
+        && data.year is string && data.year.size() <= 10
+        && data.imdbRating is string && data.imdbRating.size() <= 10
+        && data.genre is string && data.genre.size() <= 120
+        && data.country is string && data.country.size() <= 80
+        && data.createdAt is timestamp
+        && (!isCreate || data.createdAt == request.time);
+    }
+
+    match /users/{userId}/watchProgress/{itemKey} {
+      allow get: if isValidId(userId) && isValidSubjectId(itemKey) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidSubjectId(itemKey)
+        && isOwner(userId)
+        && isValidWatchProgress(incoming(), userId, itemKey);
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidSubjectId(itemKey)
+        && isOwner(userId)
+        && isValidWatchProgress(incoming(), userId, itemKey)
+        && incoming().ownerId == existing().ownerId
+        && incoming().subjectId == existing().subjectId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'type',
+          'subjectType',
+          'season',
+          'episode',
+          'positionSec',
+          'durationSec',
+          'completed',
+          'cover',
+          'detailPath',
+          'year',
+          'imdbRating',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified() && isValidId(userId) && isValidSubjectId(itemKey) && isOwner(userId);
+    }
+
+    match /users/{userId}/watchlist/{subjectId} {
+      allow get: if isValidId(userId) && isValidSubjectId(subjectId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidSubjectId(subjectId)
+        && isOwner(userId)
+        && isValidWatchlistItem(incoming(), userId, subjectId, true);
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidSubjectId(subjectId)
+        && isOwner(userId)
+        && isValidWatchlistItem(incoming(), userId, subjectId, false)
+        && incoming().ownerId == existing().ownerId
+        && incoming().subjectId == existing().subjectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'type',
+          'subjectType',
+          'cover',
+          'detailPath',
+          'year',
+          'imdbRating',
+          'genre',
+          'country'
+        ]);
+
+      allow delete: if isVerified() && isValidId(userId) && isValidSubjectId(subjectId) && isOwner(userId);
+    }
+  }
+}

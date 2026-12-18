@@ -54,18 +54,31 @@ export function getMovieBoxHome(signal?: AbortSignal): Promise<MovieBoxHomeRespo
   return fetchJson<MovieBoxHomeResponse>('/api/moviebox/home', signal);
 }
 
+export interface CatalogFilters {
+  sort?: CatalogSort;
+  genre?: string;
+  country?: string;
+  year?: string;
+  language?: string;
+}
+
 export function getMovieBoxCatalog(
   kind: 'movies' | 'tv-series',
   page = 1,
-  sort: CatalogSort = 'RECOMMEND',
+  filters: CatalogSort | CatalogFilters = 'RECOMMEND',
   perPage = 24,
   signal?: AbortSignal
 ): Promise<MovieBoxCatalogResponse> {
+  const f: CatalogFilters = typeof filters === 'string' ? { sort: filters } : filters;
   const params = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),
-    sort,
+    sort: f.sort || 'RECOMMEND',
   });
+  if (f.genre && f.genre !== 'ALL') params.set('genre', f.genre);
+  if (f.country && f.country !== 'ALL') params.set('country', f.country);
+  if (f.year && f.year !== 'ALL') params.set('year', f.year);
+  if (f.language && f.language !== 'ALL') params.set('language', f.language);
   return fetchJson<MovieBoxCatalogResponse>(`/api/moviebox/${kind}?${params.toString()}`, signal);
 }
 
@@ -162,10 +175,30 @@ export function getProxiedVideoUrl(streamUrl: string): string {
   return `/api/moviebox/video?${params.toString()}`;
 }
 
+export function getDownloadVideoUrl(streamUrl: string, filename: string): string {
+  const params = new URLSearchParams({
+    url: streamUrl,
+    filename,
+  });
+  return `/api/moviebox/download?${params.toString()}`;
+}
+
 export function formatDuration(seconds: number | null | undefined): string | null {
   if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return null;
   const totalMin = Math.round(seconds / 60);
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+export function formatClockTime(seconds: number | null | undefined): string {
+  if (!seconds || !Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
