@@ -345,27 +345,69 @@ class MovieBoxEngine {
     if (this.bearerToken && !force && Date.now() - this.tokenFetchedAt < 45 * 60 * 1000) {
       return this.bearerToken;
     }
+
+    const webBootstrapUrls = [
+      `${API_BASE}/detail?subjectId=8906247916759695608`,
+      ...WEB_DOMAINS.slice(0, 3).map(
+        (domain) => `${domain}/wefeed-h5api-bff/detail?subjectId=8906247916759695608`
+      ),
+    ];
+
+    let lastError = '';
+    for (const url of webBootstrapUrls) {
+      try {
+        const resp = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'User-Agent': WEB_USER_AGENT,
+            Referer: `${new URL(url).origin}/`,
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(10000),
+        });
+        const xUser = resp.headers.get('x-user');
+        if (!xUser) {
+          lastError = `HTTP ${resp.status}`;
+          continue;
+        }
+        const parsed = JSON.parse(xUser) as { token?: string };
+        if (parsed.token) {
+          this.bearerToken = parsed.token;
+          this.tokenFetchedAt = Date.now();
+          return parsed.token;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'fetch failed';
+      }
+    }
+
+    // Final fallback to native mobile bootstrap endpoint
     const headers = buildAuthHeaders({
       method: 'GET',
       url: BOOTSTRAP_URL,
       deviceId: this.deviceId,
     });
-    const resp = await fetch(BOOTSTRAP_URL, {
-      method: 'GET',
-      headers,
-      signal: AbortSignal.timeout(20000),
-    });
-    const xUser = resp.headers.get('x-user');
-    if (!xUser) {
-      throw new Error(`Failed to bootstrap MovieBox token (HTTP ${resp.status})`);
+    try {
+      const resp = await fetch(BOOTSTRAP_URL, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(12000),
+      });
+      const xUser = resp.headers.get('x-user');
+      if (!xUser) {
+        throw new Error(`Failed to bootstrap MovieBox token (HTTP ${resp.status})`);
+      }
+      const parsed = JSON.parse(xUser) as { token?: string };
+      if (!parsed.token) {
+        throw new Error('Empty token in MovieBox x-user response header');
+      }
+      this.bearerToken = parsed.token;
+      this.tokenFetchedAt = Date.now();
+      return parsed.token;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : lastError || 'unreachable';
+      throw new Error(`Failed to bootstrap MovieBox token (${detail})`);
     }
-    const parsed = JSON.parse(xUser) as { token?: string };
-    if (!parsed.token) {
-      throw new Error('Empty token in MovieBox x-user response header');
-    }
-    this.bearerToken = parsed.token;
-    this.tokenFetchedAt = Date.now();
-    return parsed.token;
   }
 
   async nativeRequest<T = Record<string, unknown>>(
@@ -415,9 +457,11 @@ class MovieBoxEngine {
     this.detailPathIndex.set(subjectId, detailPath);
   }
 
-  private async fetchWebDetailPath(subjectId: string): Promise<string> {
-    const cached = this.detailPathIndex.get(subjectId);
-    if (cached) return cached;
+  private async fetchWebDetailData(subjectId: string): Promise<{
+    subject?: Record<string, unknown>;
+    detailPath?: string;
+    resource?: { seasons?: Array<{ se?: number; maxEp?: number; resolutions?: unknown[] }> };
+  } | null> {
     try {
       const resp = await fetch(`${API_BASE}/detail?subjectId=${encodeURIComponent(subjectId)}`, {
         headers: {
@@ -427,19 +471,50 @@ class MovieBoxEngine {
         },
         signal: AbortSignal.timeout(10000),
       });
-      if (!resp.ok) return '';
+      const xUser = resp.headers.get('x-user');
+      if (xUser) {
+        try {
+          const parsed = JSON.parse(xUser) as { token?: string };
+          if (parsed.token) {
+            this.bearerToken = parsed.token;
+            this.tokenFetchedAt = Date.now();
+          }
+        } catch {
+          // Ignore malformed x-user
+        }
+      }
+      if (!resp.ok) return null;
       const json = (await resp.json()) as {
-        data?: { detailPath?: string; subject?: { detailPath?: string } };
+        data?: {
+          subject?: Record<string, unknown>;
+          detailPath?: string;
+          resource?: { seasons?: Array<{ se?: number; maxEp?: number; resolutions?: unknown[] }> };
+        };
       };
-      const slug = (json.data?.subject?.detailPath || json.data?.detailPath || '').trim();
+      const slug = (
+        (typeof json.data?.subject?.detailPath === 'string' ? json.data.subject.detailPath : '') ||
+        json.data?.detailPath ||
+        ''
+      ).trim();
       if (slug && SAFE_DETAIL_PATH_REGEX.test(slug)) {
         this.rememberDetailPath(subjectId, slug);
-        return slug;
       }
-      return '';
+      return json.data || null;
     } catch {
-      return '';
+      return null;
     }
+  }
+
+  private async fetchWebDetailPath(subjectId: string): Promise<string> {
+    const cached = this.detailPathIndex.get(subjectId);
+    if (cached) return cached;
+    const data = await this.fetchWebDetailData(subjectId);
+    const slug = (
+      (typeof data?.subject?.detailPath === 'string' ? data.subject.detailPath : '') ||
+      data?.detailPath ||
+      ''
+    ).trim();
+    return slug && SAFE_DETAIL_PATH_REGEX.test(slug) ? slug : '';
   }
 
   private normalizeSubject(sub: Record<string, unknown>) {
@@ -471,15 +546,43 @@ class MovieBoxEngine {
     const cached = getCached<ReturnType<MovieBoxEngine['normalizeSubject']>[]>(cacheKey);
     if (cached) return cached;
 
-    const json = await this.nativeRequest<{
-      data?: { items?: Array<Record<string, unknown>>; list?: Array<Record<string, unknown>> };
-    }>('POST', '/wefeed-mobile-bff/subject-api/search', {
-      keyword: query,
-      page,
-      perPage,
-    });
+    let rawItems: Array<Record<string, unknown>> = [];
 
-    const rawItems = json.data?.items || json.data?.list || [];
+    // Try unblocked web-BFF search first (works on Vercel & Cloud Run)
+    try {
+      const token = await this.bootstrapToken();
+      const resp = await fetch(`${API_BASE}/subject/search`, {
+        method: 'POST',
+        headers: {
+          'User-Agent': WEB_USER_AGENT,
+          Referer: 'https://moviebox.ph/',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ keyword: query, page, perPage, subjectType: 0 }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (resp.ok) {
+        const json = (await resp.json()) as {
+          data?: { items?: Array<Record<string, unknown>>; list?: Array<Record<string, unknown>> };
+        };
+        rawItems = json.data?.items || json.data?.list || [];
+      }
+    } catch {
+      // Fallback to native search below
+    }
+
+    if (rawItems.length === 0) {
+      const json = await this.nativeRequest<{
+        data?: { items?: Array<Record<string, unknown>>; list?: Array<Record<string, unknown>> };
+      }>('POST', '/wefeed-mobile-bff/subject-api/search', {
+        keyword: query,
+        page,
+        perPage,
+      });
+      rawItems = json.data?.items || json.data?.list || [];
+    }
+
     const results = rawItems
       .map((item) => {
         const sub = (item.subject && typeof item.subject === 'object'
@@ -552,11 +655,18 @@ class MovieBoxEngine {
     const cached = getCached<Record<string, unknown>>(cacheKey);
     if (cached) return cached;
 
-    const json = await this.nativeRequest<{ data?: Record<string, unknown> }>(
-      'GET',
-      `/wefeed-mobile-bff/subject-api/get?subjectId=${encodeURIComponent(subjectId)}`
-    );
-    const data = json.data || {};
+    let data: Record<string, unknown> = {};
+    const webData = await this.fetchWebDetailData(subjectId);
+    if (webData?.subject && typeof webData.subject === 'object') {
+      data = webData.subject;
+    } else {
+      const json = await this.nativeRequest<{ data?: Record<string, unknown> }>(
+        'GET',
+        `/wefeed-mobile-bff/subject-api/get?subjectId=${encodeURIComponent(subjectId)}`
+      );
+      data = json.data || {};
+    }
+
     const detailUrlStr = typeof data.detailUrl === 'string' ? data.detailUrl : '';
     const detailPathFromApi =
       typeof data.detailPath === 'string' && data.detailPath.trim()
@@ -606,11 +716,18 @@ class MovieBoxEngine {
     const cached = getCached<Array<{ season: number; episode_count: number; resolutions: unknown[] }>>(cacheKey);
     if (cached) return cached;
 
-    const json = await this.nativeRequest<{
-      data?: { seasons?: Array<{ se?: number; maxEp?: number; resolutions?: unknown[] }> };
-    }>('GET', `/wefeed-mobile-bff/subject-api/season-info?subjectId=${encodeURIComponent(subjectId)}`);
+    let rawSeasons: Array<{ se?: number; maxEp?: number; resolutions?: unknown[] }> = [];
+    const webData = await this.fetchWebDetailData(subjectId);
+    if (webData?.resource && Array.isArray(webData.resource.seasons)) {
+      rawSeasons = webData.resource.seasons;
+    } else {
+      const json = await this.nativeRequest<{
+        data?: { seasons?: Array<{ se?: number; maxEp?: number; resolutions?: unknown[] }> };
+      }>('GET', `/wefeed-mobile-bff/subject-api/season-info?subjectId=${encodeURIComponent(subjectId)}`);
+      rawSeasons = json.data?.seasons || [];
+    }
 
-    const seasons = (json.data?.seasons || [])
+    const seasons = rawSeasons
       .map((s) => ({
         season: Number(s.se ?? 0),
         episode_count: Number(s.maxEp ?? 0),
