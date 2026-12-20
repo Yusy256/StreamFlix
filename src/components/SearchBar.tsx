@@ -83,7 +83,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       <div className="relative">
         <form
           onSubmit={handleFormSubmit}
-          className="flex items-center gap-2 rounded-xl border border-white/12 bg-[#101319] px-4 py-1 focus-within:border-indigo-500"
+          className="flex items-center gap-2 rounded-xl border border-white/12 bg-[#101319] px-4 py-1 focus-within:border-amber-500"
         >
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
@@ -113,7 +113,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           )}
           <button
             type="submit"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400"
           >
             Search
           </button>

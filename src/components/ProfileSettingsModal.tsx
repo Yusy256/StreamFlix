@@ -46,7 +46,15 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   onOpenMyList,
 }) => {
   const { user, authBusy, signInWithGoogle, signOutUser, watchlist, watchProgress } = useFirebase();
-  const { prefs, updatePref, resetPrefs, recentSearches, clearRecentSearches } = usePreferences();
+  const {
+    prefs,
+    updatePref,
+    resetPrefs,
+    recentSearches,
+    clearRecentSearches,
+    watchHistory,
+    clearWatchHistory,
+  } = usePreferences();
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +104,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
           {/* Account Section */}
           <section className="flex items-center justify-between gap-4 border-b border-white/[0.07] pb-5">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-600/25 text-base font-bold text-indigo-300 ring-1 ring-indigo-500/40">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-base font-bold text-amber-300 ring-1 ring-amber-500/40">
                 {userInitial}
               </div>
               <div className="min-w-0">
@@ -127,7 +135,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 type="button"
                 disabled={authBusy}
                 onClick={() => void signInWithGoogle()}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400 disabled:opacity-50"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 Sign in
@@ -158,7 +166,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                   onClose();
                   onOpenMyList();
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300"
               >
                 <Bookmark className="h-3.5 w-3.5" />
                 Open My List
@@ -178,7 +186,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
               <select
                 value={prefs.defaultQuality}
                 onChange={(e) => updatePref('defaultQuality', e.target.value as QualityPref)}
-                className="rounded-lg border border-white/12 bg-[#161A23] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                className="rounded-lg border border-white/12 bg-[#161A23] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
               >
                 {QUALITY_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -198,7 +206,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 onChange={(e) =>
                   updatePref('defaultSubtitleLang', e.target.value as SubtitleLangPref)
                 }
-                className="rounded-lg border border-white/12 bg-[#161A23] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                className="rounded-lg border border-white/12 bg-[#161A23] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
               >
                 {SUBTITLE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -216,7 +224,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
               <select
                 value={prefs.defaultPlaybackSpeed}
                 onChange={(e) => updatePref('defaultPlaybackSpeed', Number(e.target.value))}
-                className="rounded-lg border border-white/12 bg-[#161A23] px-3 py-1.5 text-xs font-mono tabular-nums text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                className="rounded-lg border border-white/12 bg-[#161A23] px-3 py-1.5 text-xs font-mono tabular-nums text-zinc-100 focus:border-amber-500 focus:outline-none"
               >
                 {SPEED_OPTIONS.map((s) => (
                   <option key={s} value={s}>
@@ -235,7 +243,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 type="checkbox"
                 checked={prefs.autoPlayNext}
                 onChange={(e) => updatePref('autoPlayNext', e.target.checked)}
-                className="h-4 w-4 rounded accent-indigo-500"
+                className="h-4 w-4 rounded accent-amber-500"
               />
             </label>
           </section>
@@ -253,7 +261,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 type="checkbox"
                 checked={prefs.autoScrollHero}
                 onChange={(e) => updatePref('autoScrollHero', e.target.checked)}
-                className="h-4 w-4 rounded accent-indigo-500"
+                className="h-4 w-4 rounded accent-amber-500"
               />
             </label>
 
@@ -269,6 +277,25 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 type="button"
                 disabled={recentSearches.length === 0}
                 onClick={clearRecentSearches}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white disabled:opacity-40"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear searches
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-zinc-100">Watch History &amp; Episode Checks</p>
+                <p className="text-xs text-zinc-500">
+                  {watchHistory.length}{' '}
+                  {watchHistory.length === 1 ? 'title' : 'titles'} recorded on this device
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={watchHistory.length === 0}
+                onClick={clearWatchHistory}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white disabled:opacity-40"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -291,7 +318,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500"
+            className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400"
           >
             Done
           </button>

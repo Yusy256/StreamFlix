@@ -12,22 +12,33 @@ import type {
 } from '../types/media';
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const resp = await fetch(url, { signal });
-  const text = await resp.text();
-  let payload: unknown = null;
-  try {
-    payload = text ? JSON.parse(text) : null;
-  } catch {
-    payload = null;
+  const maxAttempts = 2;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const resp = await fetch(url, { signal });
+    const text = await resp.text();
+    let payload: unknown = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      payload = null;
+    }
+    if (!resp.ok) {
+      const isTransientGateway = resp.status === 502 || resp.status === 503 || resp.status === 504;
+      if (isTransientGateway && attempt < maxAttempts - 1 && !signal?.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        continue;
+      }
+      const errMsg =
+        payload && typeof payload === 'object' && 'error' in payload && typeof (payload as { error: unknown }).error === 'string'
+          ? (payload as { error: string }).error
+          : isTransientGateway
+          ? `Server returned a temporary gateway error (HTTP ${resp.status}). Please retry in a moment.`
+          : `Request failed (HTTP ${resp.status})`;
+      throw new Error(errMsg);
+    }
+    return payload as T;
   }
-  if (!resp.ok) {
-    const errMsg =
-      payload && typeof payload === 'object' && 'error' in payload && typeof (payload as { error: unknown }).error === 'string'
-        ? (payload as { error: string }).error
-        : `Request failed (HTTP ${resp.status})`;
-    throw new Error(errMsg);
-  }
-  return payload as T;
+  throw new Error('Request failed after retry.');
 }
 
 export function isSafeHttpsUrl(raw: string | null | undefined): string | null {

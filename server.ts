@@ -340,11 +340,26 @@ class MovieBoxEngine {
   private deviceId = generateDeviceId();
   private bearerToken: string | null = null;
   private tokenFetchedAt = 0;
+  private pendingTokenPromise: Promise<string> | null = null;
 
   async bootstrapToken(force = false): Promise<string> {
     if (this.bearerToken && !force && Date.now() - this.tokenFetchedAt < 45 * 60 * 1000) {
       return this.bearerToken;
     }
+    if (!force && this.pendingTokenPromise) {
+      return this.pendingTokenPromise;
+    }
+
+    const task = this.fetchBootstrapToken().finally(() => {
+      if (this.pendingTokenPromise === task) {
+        this.pendingTokenPromise = null;
+      }
+    });
+    this.pendingTokenPromise = task;
+    return task;
+  }
+
+  private async fetchBootstrapToken(): Promise<string> {
 
     const webBootstrapUrls = [
       `${API_BASE}/detail?subjectId=8906247916759695608`,
@@ -447,6 +462,17 @@ class MovieBoxEngine {
   }
 
   private detailPathIndex = new Map<string, string>();
+  private streamIdIndex = new Map<string, string>();
+
+  private rememberStreamId(subjectId: string, season: number, episode: number, streamId: unknown): void {
+    const idStr = String(streamId || '').trim();
+    if (!subjectId || !/^\d+$/.test(idStr)) return;
+    if (this.streamIdIndex.size > 4000) {
+      const oldest = this.streamIdIndex.keys().next().value;
+      if (oldest) this.streamIdIndex.delete(oldest);
+    }
+    this.streamIdIndex.set(`${subjectId}:${season}:${episode}`, idStr);
+  }
 
   private rememberDetailPath(subjectId: string, detailPath: string | null | undefined): void {
     if (!subjectId || !detailPath || !SAFE_DETAIL_PATH_REGEX.test(detailPath)) return;
@@ -809,6 +835,7 @@ class MovieBoxEngine {
         if (rawStreams.length === 0 && rawDash.length === 0) continue;
 
         for (const st of rawStreams) {
+          this.rememberStreamId(subjectId, season, episode, st.id);
           const safeUrl = isSafeHttpsUrl(st.url);
           if (!safeUrl || seenUrls.has(safeUrl)) continue;
           seenUrls.add(safeUrl);
@@ -973,6 +1000,7 @@ class MovieBoxEngine {
         const rawStreams = json.data?.streams || [];
         if (rawStreams.length === 0) continue;
         for (const st of rawStreams) {
+          this.rememberStreamId(subjectId, season, episode, st.id);
           const safeUrl = isSafeHttpsUrl(st.url);
           if (!safeUrl || seen.has(safeUrl)) continue;
           seen.add(safeUrl);
@@ -1020,6 +1048,52 @@ class MovieBoxEngine {
 
     let streamId = providedStreamId && /^\d+$/.test(providedStreamId) ? providedStreamId : '';
     if (!streamId) {
+      streamId = this.streamIdIndex.get(`${subjectId}:${season}:${episode}`) || '';
+    }
+
+    if (!streamId) {
+      const detailPath =
+        this.detailPathIndex.get(subjectId) || (await this.fetchWebDetailPath(subjectId));
+      if (detailPath) {
+        const token = await this.bootstrapToken().catch(() => '');
+        for (const domain of WEB_DOMAINS) {
+          try {
+            const playUrl =
+              `${domain}/wefeed-h5api-bff/subject/play?` +
+              `subjectId=${encodeURIComponent(subjectId)}&se=${season}&ep=${episode}` +
+              `&detailPath=${encodeURIComponent(detailPath)}` +
+              `&streamSignType=1&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1`;
+            const headers: Record<string, string> = {
+              'User-Agent': WEB_USER_AGENT,
+              Referer: `${domain}/movies/${encodeURIComponent(detailPath)}?id=${encodeURIComponent(subjectId)}&type=/movie/detail&detailSe=&detailEp=&lang=en`,
+              Accept: 'application/json',
+              'x-client-info': '{"timezone":"Asia/Calcutta"}',
+              'x-request-lang': 'en',
+              'x-source': 'moviebox',
+            };
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const resp = await fetch(playUrl, {
+              headers,
+              signal: AbortSignal.timeout(10000),
+            });
+            if (!resp.ok) continue;
+            const json = (await resp.json().catch(() => ({}))) as {
+              data?: { streams?: Array<{ id?: string | number }> };
+            };
+            const firstId = json.data?.streams?.[0]?.id;
+            if (firstId && /^\d+$/.test(String(firstId))) {
+              streamId = String(firstId);
+              this.rememberStreamId(subjectId, season, episode, streamId);
+              break;
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+    }
+
+    if (!streamId) {
       try {
         const nativeJson = await this.nativeRequest<{
           data?: { streams?: Array<{ id?: string | number }> };
@@ -1057,7 +1131,37 @@ class MovieBoxEngine {
       });
     };
 
+    // Try unblocked web-BFF captions endpoint first (returns live cacdn.hakunaymatata.com SRTs)
     if (streamId) {
+      for (const domain of WEB_DOMAINS) {
+        try {
+          const capUrl =
+            `${domain}/wefeed-h5api-bff/subject/caption?format=MP4` +
+            `&id=${encodeURIComponent(streamId)}&subjectId=${encodeURIComponent(subjectId)}`;
+          const resp = await fetch(capUrl, {
+            headers: {
+              'User-Agent': WEB_USER_AGENT,
+              Referer: `${domain}/`,
+              Accept: 'application/json',
+            },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!resp.ok) continue;
+          const json = (await resp.json().catch(() => ({}))) as {
+            data?: { captions?: unknown[] };
+          };
+          const list = Array.isArray(json.data?.captions) ? json.data.captions : [];
+          for (const item of list) {
+            if (item && typeof item === 'object') addSub(item as Record<string, unknown>);
+          }
+          if (subs.length > 0) break;
+        } catch {
+          continue;
+        }
+      }
+    }
+
+    if (subs.length === 0 && streamId) {
       try {
         const json = await this.nativeRequest<{ data?: unknown }>(
           'GET',
@@ -1077,23 +1181,25 @@ class MovieBoxEngine {
       }
     }
 
-    try {
-      const resId = streamId || '0';
-      const json = await this.nativeRequest<{ data?: unknown }>(
-        'GET',
-        `/wefeed-mobile-bff/subject-api/get-ext-captions?subjectId=${encodeURIComponent(subjectId)}&resourceId=${encodeURIComponent(resId)}&episode=${episode}`
-      );
-      const d = json.data;
-      const list = Array.isArray(d)
-        ? d
-        : ((d as Record<string, unknown> | undefined)?.extCaptions as unknown[]) ||
-          ((d as Record<string, unknown> | undefined)?.captions as unknown[]) ||
-          [];
-      for (const item of list) {
-        if (item && typeof item === 'object') addSub(item as Record<string, unknown>);
+    if (subs.length === 0) {
+      try {
+        const resId = streamId || '0';
+        const json = await this.nativeRequest<{ data?: unknown }>(
+          'GET',
+          `/wefeed-mobile-bff/subject-api/get-ext-captions?subjectId=${encodeURIComponent(subjectId)}&resourceId=${encodeURIComponent(resId)}&episode=${episode}`
+        );
+        const d = json.data;
+        const list = Array.isArray(d)
+          ? d
+          : ((d as Record<string, unknown> | undefined)?.extCaptions as unknown[]) ||
+            ((d as Record<string, unknown> | undefined)?.captions as unknown[]) ||
+            [];
+        for (const item of list) {
+          if (item && typeof item === 'object') addSub(item as Record<string, unknown>);
+        }
+      } catch {
+        // Captions optional
       }
-    } catch {
-      // Captions optional
     }
 
     const checks = await Promise.all(
@@ -1205,19 +1311,30 @@ class MovieBoxEngine {
     if (safeYear !== 'ALL') requestBody.year = safeYear;
     if (upstreamClassify !== 'All') requestBody.classify = upstreamClassify;
 
-    const resp = await fetch(`${API_BASE}/subject/filter`, {
-      method: 'POST',
-      headers: {
-        'User-Agent': WEB_USER_AGENT,
-        Referer: 'https://moviebox.ph/',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(20000),
-    });
+    let resp: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        resp = await fetch(`${API_BASE}/subject/filter`, {
+          method: 'POST',
+          headers: {
+            'User-Agent': WEB_USER_AGENT,
+            Referer: 'https://moviebox.ph/',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (resp.ok || ![502, 503, 504].includes(resp.status) || attempt === 1) {
+          break;
+        }
+      } catch (err) {
+        if (attempt === 1) throw err;
+      }
+      await new Promise((r) => setTimeout(r, 350));
+    }
 
-    if (!resp.ok) {
-      throw new Error(`MovieBox filter API returned HTTP ${resp.status}`);
+    if (!resp || !resp.ok) {
+      throw new Error(`MovieBox filter API returned HTTP ${resp?.status ?? 502}`);
     }
 
     const json = (await resp.json()) as {
@@ -1259,16 +1376,27 @@ class MovieBoxEngine {
     }>(cacheKey);
     if (cached) return cached;
 
-    const resp = await fetch(`${API_BASE}/home?host=moviebox.ph`, {
-      headers: {
-        'User-Agent': WEB_USER_AGENT,
-        Referer: 'https://moviebox.ph/',
-      },
-      signal: AbortSignal.timeout(20000),
-    });
+    let resp: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        resp = await fetch(`${API_BASE}/home?host=moviebox.ph`, {
+          headers: {
+            'User-Agent': WEB_USER_AGENT,
+            Referer: 'https://moviebox.ph/',
+          },
+          signal: AbortSignal.timeout(20000),
+        });
+        if (resp.ok || ![502, 503, 504].includes(resp.status) || attempt === 1) {
+          break;
+        }
+      } catch (err) {
+        if (attempt === 1) throw err;
+      }
+      await new Promise((r) => setTimeout(r, 350));
+    }
 
-    if (!resp.ok) {
-      throw new Error(`MovieBox home API returned HTTP ${resp.status}`);
+    if (!resp || !resp.ok) {
+      throw new Error(`MovieBox home API returned HTTP ${resp?.status ?? 502}`);
     }
 
     const json = (await resp.json()) as {
@@ -1571,7 +1699,7 @@ export function createApiApp(): express.Express {
           if (resp.status >= 300 && resp.status < 400) {
             const loc = resp.headers.get('location');
             if (!loc) {
-              res.status(502).end();
+              res.status(502).json({ error: 'Upstream subtitle redirect missing location header.' });
               return;
             }
             const nextParsed = isAllowedSubtitleHost(new URL(loc, currentUrl).toString());
@@ -1586,7 +1714,12 @@ export function createApiApp(): express.Express {
           break;
         }
         if (!upstream || !upstream.ok) {
-          res.status(upstream && upstream.status === 404 ? 404 : 502).end();
+          const status = upstream?.status === 404 ? 404 : 502;
+          res.status(status).json({
+            error: upstream
+              ? `Subtitle upstream returned HTTP ${upstream.status}.`
+              : 'Subtitle upstream unreachable.',
+          });
           return;
         }
         const text = await upstream.text();
@@ -1603,20 +1736,51 @@ export function createApiApp(): express.Express {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=1800');
       res.send(output);
-    } catch {
-      res.status(502).end();
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch subtitle track.',
+      });
     }
   });
 
   // Strict SSRF-allowlisted video byte-range streaming proxy
-  // bcdnxw.hakunaymatata.com returns HTTP 429 without an authorized MovieBox web Referer header
+  // bcdnxw.hakunaymatata.com returns HTTP 429 without an authorized MovieBox web Referer,
+  // and nginx returns HTTP 426 Forbidden when requests originate from blocked cloud/datacenter IPs.
   const VIDEO_REFERERS = [
     'https://123moviesfree.club/',
+    'https://movieboxhd.net/',
     'https://movie-box.co/',
     'https://movieboxonline.net/',
+    'https://netnaija.film/',
   ];
   const VIDEO_UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  function sendUpstreamVideoError(
+    res: express.Response,
+    status: number,
+    host: string,
+    action: 'stream' | 'download'
+  ): void {
+    const safeStatus = status >= 400 && status < 600 ? status : 502;
+    let message: string;
+    if (safeStatus === 426 || safeStatus === 428) {
+      message = `MovieBox's video CDN (${host}) blocked this server's request (HTTP ${safeStatus} Forbidden). Their media servers block cloud/datacenter IPs (such as Vercel and AI Studio). Copy the stream link to open it in an external player with the MovieBox Referer, or run the server from a non-datacenter network.`;
+    } else if (safeStatus === 429) {
+      message = `MovieBox's video CDN (${host}) rejected the request (HTTP 429 hotlink/rate limit). Try refreshing the title or copying the stream link.`;
+    } else if (safeStatus === 403 || safeStatus === 410 || safeStatus === 404) {
+      message = `MovieBox's video CDN (${host}) returned HTTP ${safeStatus} for this ${action} URL. The signed link may have expired — refresh the title and try again.`;
+    } else {
+      message = `MovieBox's video CDN (${host}) returned HTTP ${safeStatus} while trying to ${action} this video.`;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Proxy-Error', `upstream_${safeStatus}`);
+    res.status(safeStatus).json({
+      error: message,
+      upstreamStatus: safeStatus,
+      host,
+    });
+  }
 
   // 3 MiB on Vercel serverless (under 4.5 MB payload cap), 24 MiB on Cloud Run / AI Studio (fits large moov headers)
   const MAX_VIDEO_CHUNK_BYTES = process.env.VERCEL ? 3 * 1024 * 1024 : 24 * 1024 * 1024;
@@ -1723,7 +1887,9 @@ export function createApiApp(): express.Express {
 
       if (!upstream || (!upstream.ok && upstream.status !== 206)) {
         res.off('close', onClose);
-        res.status(upstream ? upstream.status : 502).end();
+        const status = upstream ? upstream.status : 502;
+        if (upstream) upstream.body?.cancel().catch(() => {});
+        sendUpstreamVideoError(res, status, parsed.hostname, 'stream');
         return;
       }
 
@@ -1843,7 +2009,9 @@ export function createApiApp(): express.Express {
 
       if (!upstream || !upstream.ok || !upstream.body) {
         res.off('close', onClose);
-        res.status(upstream ? upstream.status : 502).end();
+        const status = upstream ? upstream.status : 502;
+        if (upstream) upstream.body?.cancel().catch(() => {});
+        sendUpstreamVideoError(res, status, parsed.hostname, 'download');
         return;
       }
 
@@ -1869,6 +2037,13 @@ export function createApiApp(): express.Express {
         res.status(502).end();
       }
     }
+  });
+
+  // Return structured JSON for any unexpected Express errors on /api routes
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (res.headersSent) return;
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    res.status(500).json({ error: message });
   });
 
   return app;

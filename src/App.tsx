@@ -21,14 +21,13 @@ import {
 } from './services/moviebox';
 import { PosterCard } from './components/PosterCard';
 import { MovieBoxPlayer } from './components/MovieBoxPlayer';
-import { ApiTester } from './components/ApiTester';
 import { HomeDashboard } from './components/HomeDashboard';
 import { SearchBar } from './components/SearchBar';
 import { ProfileSettingsModal } from './components/ProfileSettingsModal';
 import { useFirebase } from './contexts/FirebaseContext';
 import { usePreferences } from './contexts/PreferencesContext';
 
-type TabKey = 'home' | 'movies' | 'tv-series' | 'mylist' | 'tester';
+type TabKey = 'home' | 'movies' | 'tv-series' | 'mylist';
 
 const SORT_OPTIONS: Array<{ value: CatalogSort; label: string }> = [
   { value: 'RECOMMEND', label: 'Recommended' },
@@ -125,6 +124,9 @@ export default function App() {
     addRecentSearch,
     removeRecentSearch,
     clearRecentSearches,
+    watchHistory,
+    removeHistoryItem,
+    clearWatchHistory,
   } = usePreferences();
 
   const [activeTab, setActiveTab] = useState<TabKey>('home');
@@ -446,6 +448,17 @@ export default function App() {
     [watchProgress]
   );
 
+  const watchedCompletedIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of watchProgress) {
+      if (p.completed) ids.add(p.subjectId);
+    }
+    for (const h of watchHistory) {
+      if (h.completed) ids.add(h.subjectId);
+    }
+    return ids;
+  }, [watchProgress, watchHistory]);
+
   const hasActiveFilter = (f: Required<CatalogFilters>) =>
     f.sort !== 'RECOMMEND' ||
     f.genre !== 'ALL' ||
@@ -462,7 +475,7 @@ export default function App() {
         value={filters.sort}
         onChange={(e) => onChange({ ...filters, sort: e.target.value as CatalogSort })}
         aria-label="Sort"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
       >
         {SORT_OPTIONS.map((o) => (
           <option key={o.value} value={o.value}>
@@ -474,7 +487,7 @@ export default function App() {
         value={filters.genre}
         onChange={(e) => onChange({ ...filters, genre: e.target.value })}
         aria-label="Genre"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
       >
         {GENRE_OPTIONS.map((g) => (
           <option key={g} value={g}>
@@ -486,7 +499,7 @@ export default function App() {
         value={filters.country}
         onChange={(e) => onChange({ ...filters, country: e.target.value })}
         aria-label="Country"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
       >
         {COUNTRY_OPTIONS.map((c) => (
           <option key={c} value={c}>
@@ -498,7 +511,7 @@ export default function App() {
         value={filters.year}
         onChange={(e) => onChange({ ...filters, year: e.target.value })}
         aria-label="Year"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
       >
         {YEAR_OPTIONS.map((y) => (
           <option key={y} value={y}>
@@ -510,7 +523,7 @@ export default function App() {
         value={filters.language}
         onChange={(e) => onChange({ ...filters, language: e.target.value })}
         aria-label="Language"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
       >
         {LANGUAGE_OPTIONS.map((l) => (
           <option key={l} value={l}>
@@ -522,7 +535,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => onChange(DEFAULT_FILTERS)}
-          className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+          className="text-xs font-medium text-amber-400 hover:text-amber-300"
         >
           Reset
         </button>
@@ -625,7 +638,7 @@ export default function App() {
                 >
                   {nav.label}
                   {active && (
-                    <span className="absolute inset-x-0 -bottom-[19px] h-[2px] bg-indigo-500" />
+                    <span className="absolute inset-x-0 -bottom-[19px] h-[2px] bg-amber-500" />
                   )}
                 </button>
               );
@@ -643,7 +656,7 @@ export default function App() {
                 aria-label="Open profile settings"
                 className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/12 bg-[#101319] pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:text-white"
               >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600/35 text-[11px] font-bold text-indigo-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/25 text-[11px] font-bold text-amber-200">
                   {userInitial}
                 </span>
                 <span className="max-w-[100px] truncate">
@@ -665,7 +678,7 @@ export default function App() {
                   type="button"
                   disabled={authBusy}
                   onClick={() => void signInWithGoogle()}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 disabled:opacity-60"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400 disabled:opacity-60"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   Sign in
@@ -717,8 +730,6 @@ export default function App() {
             initialEpisode={selectedItem.episode}
             onBack={() => setSelectedItem(null)}
           />
-        ) : activeTab === 'tester' ? (
-          <ApiTester onOpenInPlayer={openItem} />
         ) : activeTab === 'movies' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
             <div className="mb-4 flex items-baseline justify-between">
@@ -768,7 +779,7 @@ export default function App() {
                 </div>
                 {moviesSearchLoading ? (
                   <div className="flex items-center justify-center py-20 text-zinc-400">
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-400" />
                     Searching movies...
                   </div>
                 ) : moviesSearchError ? (
@@ -802,7 +813,7 @@ export default function App() {
 
                 {moviesLoading && moviesItems.length === 0 ? (
                   <div className="flex items-center justify-center py-24 text-zinc-400">
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-400" />
                     Loading movies...
                   </div>
                 ) : moviesItems.length === 0 ? (
@@ -818,6 +829,7 @@ export default function App() {
                           item={item}
                           onSelect={(i) => openItem(i)}
                           isSaved={watchlistIds.has(item.subject_id)}
+                          isWatched={watchedCompletedIds.has(item.subject_id)}
                           onToggleSave={(i) => void toggleWatchlist(i)}
                         />
                       ))}
@@ -887,7 +899,7 @@ export default function App() {
                 </div>
                 {seriesSearchLoading ? (
                   <div className="flex items-center justify-center py-20 text-zinc-400">
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-400" />
                     Searching TV series...
                   </div>
                 ) : seriesSearchError ? (
@@ -921,7 +933,7 @@ export default function App() {
 
                 {seriesLoading && seriesItems.length === 0 ? (
                   <div className="flex items-center justify-center py-24 text-zinc-400">
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-400" />
                     Loading TV series...
                   </div>
                 ) : seriesItems.length === 0 ? (
@@ -937,6 +949,7 @@ export default function App() {
                           item={item}
                           onSelect={(i) => openItem(i)}
                           isSaved={watchlistIds.has(item.subject_id)}
+                          isWatched={watchedCompletedIds.has(item.subject_id)}
                           onToggleSave={(i) => void toggleWatchlist(i)}
                         />
                       ))}
@@ -960,71 +973,148 @@ export default function App() {
         ) : activeTab === 'mylist' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
             <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">My List</h1>
-            {!user ? (
-              <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#0F1116] p-8 text-center">
-                <Bookmark className="mx-auto h-7 w-7 text-indigo-400" />
-                <h2 className="mt-3 text-lg font-semibold text-white">Sync across devices</h2>
-                <p className="mt-2 text-sm text-zinc-400">
-                  Sign in with Google to keep your saved movies, TV series, and exact resume
-                  timestamps synced everywhere.
-                </p>
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={() => void signInWithGoogle()}
-                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
-                >
-                  <LogIn className="h-4 w-4" />
-                  Continue with Google
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-10">
-                {renderContinueSection()}
-                <section>
-                  <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
-                    <h2 className="text-lg font-semibold tracking-tight text-white">Saved Titles</h2>
-                    <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-                      {watchlist.length} saved
-                    </span>
-                  </div>
-                  {watchlist.length === 0 ? (
-                    <p className="py-12 text-center text-sm text-zinc-500">
-                      Nothing saved yet. Click the bookmark icon on any poster or inside the player.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                      {watchlist.map((w) => {
-                        const item: MovieBoxItem = {
-                          subject_id: w.subjectId,
-                          title: w.title,
-                          type: w.type,
-                          subject_type: w.subjectType,
-                          release_date: null,
-                          year: w.year || null,
-                          imdb_rating: w.imdbRating || null,
-                          genre: w.genre || null,
-                          country: w.country || null,
-                          cover: w.cover || null,
-                          detail_path: w.detailPath || null,
-                          language: null,
-                          duration: null,
-                        };
-                        return (
-                          <PosterCard
-                            key={w.subjectId}
-                            item={item}
-                            onSelect={(i) => openItem(i)}
-                            isSaved
-                            onToggleSave={(i) => void toggleWatchlist(i)}
-                          />
-                        );
-                      })}
+            <div className="space-y-10">
+              {!user ? (
+                <div className="rounded-xl border border-white/10 bg-[#0F1116] p-6 sm:flex sm:items-center sm:justify-between sm:gap-6">
+                  <div className="flex items-start gap-3.5">
+                    <Bookmark className="mt-0.5 h-6 w-6 shrink-0 text-amber-400" />
+                    <div>
+                      <h2 className="text-base font-semibold text-white">Sync across devices</h2>
+                      <p className="mt-1 text-sm text-zinc-400">
+                        Sign in with Google to save titles and keep your resume timestamps synced
+                        everywhere.
+                      </p>
                     </div>
-                  )}
-                </section>
-              </div>
-            )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void signInWithGoogle()}
+                    className="mt-4 inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] hover:bg-amber-400 disabled:opacity-60 sm:mt-0"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    Continue with Google
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {renderContinueSection()}
+                  <section>
+                    <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
+                      <h2 className="text-lg font-semibold tracking-tight text-white">Saved Titles</h2>
+                      <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+                        {watchlist.length} saved
+                      </span>
+                    </div>
+                    {watchlist.length === 0 ? (
+                      <p className="py-12 text-center text-sm text-zinc-500">
+                        Nothing saved yet. Click the bookmark icon on any poster or inside the player.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                        {watchlist.map((w) => {
+                          const item: MovieBoxItem = {
+                            subject_id: w.subjectId,
+                            title: w.title,
+                            type: w.type,
+                            subject_type: w.subjectType,
+                            release_date: null,
+                            year: w.year || null,
+                            imdb_rating: w.imdbRating || null,
+                            genre: w.genre || null,
+                            country: w.country || null,
+                            cover: w.cover || null,
+                            detail_path: w.detailPath || null,
+                            language: null,
+                            duration: null,
+                          };
+                          return (
+                            <PosterCard
+                              key={w.subjectId}
+                              item={item}
+                              onSelect={(i) => openItem(i)}
+                              isSaved
+                              isWatched={watchedCompletedIds.has(w.subjectId)}
+                              onToggleSave={(i) => void toggleWatchlist(i)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {/* Watch History (available for both guests and signed-in users) */}
+              <section>
+                <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
+                  <h2 className="text-lg font-semibold tracking-tight text-white">Watch History</h2>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+                      {watchHistory.length} recent
+                    </span>
+                    {watchHistory.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearWatchHistory}
+                        className="text-xs font-medium text-amber-400 hover:text-amber-300"
+                      >
+                        Clear history
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {watchHistory.length === 0 ? (
+                  <p className="py-10 text-center text-sm text-zinc-500">
+                    Titles you open and watch will appear here automatically.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    {watchHistory.map((h) => {
+                      const label =
+                        h.subjectType === 2 && h.season > 0 && h.episode > 0
+                          ? `S${h.season} E${h.episode}${h.completed ? ' · Watched' : ''}`
+                          : h.completed
+                          ? 'Watched'
+                          : h.type;
+                      const item: MovieBoxItem = {
+                        subject_id: h.subjectId,
+                        title: h.title,
+                        type: h.type,
+                        subject_type: h.subjectType,
+                        release_date: null,
+                        year: h.year || null,
+                        imdb_rating: h.imdbRating || null,
+                        genre: null,
+                        country: null,
+                        cover: h.cover || null,
+                        detail_path: h.detailPath || null,
+                        language: null,
+                        duration: null,
+                      };
+                      return (
+                        <div key={h.subjectId} className="relative">
+                          <PosterCard
+                            item={item}
+                            onSelect={() => openItem(item, h.season || undefined, h.episode || undefined)}
+                            isWatched={h.completed || watchedCompletedIds.has(h.subjectId)}
+                            subtitleLabel={label}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeHistoryItem(h.subjectId)}
+                            aria-label={`Remove ${h.title} from Watch History`}
+                            className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-black/65 text-zinc-300 backdrop-blur-sm transition-colors hover:bg-black/90 hover:text-white"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         ) : (
           <HomeDashboard
@@ -1091,13 +1181,6 @@ export default function App() {
               className="text-zinc-500 transition-colors hover:text-zinc-200"
             >
               Profile Settings
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTabChange(activeTab === 'tester' ? 'home' : 'tester')}
-              className="text-zinc-500 transition-colors hover:text-zinc-200"
-            >
-              {activeTab === 'tester' ? 'Back to Home' : 'API Inspector'}
             </button>
           </div>
         </div>

@@ -42,7 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="mt-5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              className="mt-5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#08090B] hover:bg-amber-400"
             >
               Try Again
             </button>

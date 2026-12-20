@@ -1,14 +1,21 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-display: "Manrope", system-ui, sans-serif;
+  --font-mono: "Manrope", system-ui, sans-serif;
+}
+
 @layer base {
   :root {
     --font-display: "Manrope", system-ui, sans-serif;
     --font-sans: "Manrope", system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --font-mono: "Manrope", system-ui, sans-serif;
   }
 
-  html {
+  html,
+  body {
     font-family: var(--font-sans);
     background-color: #08090b;
     color: #f4f4f5;
@@ -22,7 +29,11 @@
     font-family: var(--font-display);
   }
 
-  .font-mono {
+  .font-mono,
+  code,
+  pre,
+  kbd,
+  samp {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }

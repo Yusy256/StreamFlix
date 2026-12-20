@@ -9,6 +9,22 @@ export interface UserPreferences {
   defaultQuality: QualityPref;
   defaultSubtitleLang: SubtitleLangPref;
   autoScrollHero: boolean;
+  ambientGlow: boolean;
+}
+
+export interface WatchHistoryEntry {
+  subjectId: string;
+  title: string;
+  type: 'Movie' | 'Series';
+  subjectType: 1 | 2;
+  season: number;
+  episode: number;
+  cover: string | null;
+  detailPath: string | null;
+  year: string | null;
+  imdbRating: string | null;
+  completed: boolean;
+  watchedAt: number;
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
@@ -17,11 +33,15 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   defaultQuality: 'auto',
   defaultSubtitleLang: 'en',
   autoScrollHero: true,
+  ambientGlow: true,
 };
 
 const PREFS_STORAGE_KEY = 'moviebox_user_prefs_v1';
 const RECENT_SEARCHES_KEY = 'moviebox_recent_searches_v1';
+const WATCH_HISTORY_KEY = 'moviebox_watch_history_v1';
+const WATCHED_EPISODES_KEY = 'moviebox_watched_episodes_v1';
 const MAX_RECENT_SEARCHES = 8;
+const MAX_WATCH_HISTORY = 50;
 
 interface PreferencesContextValue {
   prefs: UserPreferences;
@@ -31,6 +51,15 @@ interface PreferencesContextValue {
   addRecentSearch: (query: string) => void;
   removeRecentSearch: (query: string) => void;
   clearRecentSearches: () => void;
+  watchHistory: WatchHistoryEntry[];
+  recordHistoryItem: (entry: Omit<WatchHistoryEntry, 'watchedAt'>) => void;
+  removeHistoryItem: (subjectId: string) => void;
+  clearWatchHistory: () => void;
+  watchedEpisodes: Record<string, string[]>;
+  isEpisodeWatched: (subjectId: string, season: number, episode: number) => boolean;
+  markEpisodeWatched: (subjectId: string, season: number, episode: number) => void;
+  toggleEpisodeWatched: (subjectId: string, season: number, episode: number) => void;
+  getWatchedCountForSeries: (subjectId: string) => number;
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
@@ -64,6 +93,10 @@ function loadPrefs(): UserPreferences {
         typeof parsed.autoScrollHero === 'boolean'
           ? parsed.autoScrollHero
           : DEFAULT_PREFERENCES.autoScrollHero,
+      ambientGlow:
+        typeof parsed.ambientGlow === 'boolean'
+          ? parsed.ambientGlow
+          : DEFAULT_PREFERENCES.ambientGlow,
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -84,9 +117,53 @@ function loadRecentSearches(): string[] {
   }
 }
 
+function loadWatchHistory(): WatchHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(WATCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is WatchHistoryEntry =>
+          Boolean(
+            item &&
+              typeof item === 'object' &&
+              typeof item.subjectId === 'string' &&
+              typeof item.title === 'string'
+          )
+      )
+      .slice(0, MAX_WATCH_HISTORY);
+  } catch {
+    return [];
+  }
+}
+
+function loadWatchedEpisodes(): Record<string, string[]> {
+  try {
+    const raw = localStorage.getItem(WATCHED_EPISODES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [sid, list] of Object.entries(parsed)) {
+      if (Array.isArray(list)) {
+        out[sid] = list.filter((k): k is string => typeof k === 'string');
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadPrefs());
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
+  const [watchHistory, setWatchHistory] = useState<WatchHistoryEntry[]>(() => loadWatchHistory());
+  const [watchedEpisodes, setWatchedEpisodes] = useState<Record<string, string[]>>(() =>
+    loadWatchedEpisodes()
+  );
 
   useEffect(() => {
     try {
@@ -103,6 +180,22 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({ c
       // Ignore storage quota errors
     }
   }, [recentSearches]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WATCH_HISTORY_KEY, JSON.stringify(watchHistory));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [watchHistory]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WATCHED_EPISODES_KEY, JSON.stringify(watchedEpisodes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [watchedEpisodes]);
 
   const updatePref = useCallback(
     <K extends keyof UserPreferences>(key: K, value: UserPreferences[K]) => {
@@ -134,6 +227,71 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setRecentSearches([]);
   }, []);
 
+  const recordHistoryItem = useCallback((entry: Omit<WatchHistoryEntry, 'watchedAt'>) => {
+    if (!entry.subjectId) return;
+    setWatchHistory((prev) => {
+      const existing = prev.find((item) => item.subjectId === entry.subjectId);
+      const next: WatchHistoryEntry = {
+        ...entry,
+        cover: entry.cover || existing?.cover || null,
+        detailPath: entry.detailPath || existing?.detailPath || null,
+        year: entry.year || existing?.year || null,
+        imdbRating: entry.imdbRating || existing?.imdbRating || null,
+        completed: entry.completed || Boolean(existing?.completed && entry.subjectType === 1),
+        watchedAt: Date.now(),
+      };
+      const rest = prev.filter((item) => item.subjectId !== entry.subjectId);
+      return [next, ...rest].slice(0, MAX_WATCH_HISTORY);
+    });
+  }, []);
+
+  const removeHistoryItem = useCallback((subjectId: string) => {
+    setWatchHistory((prev) => prev.filter((item) => item.subjectId !== subjectId));
+  }, []);
+
+  const clearWatchHistory = useCallback(() => {
+    setWatchHistory([]);
+    setWatchedEpisodes({});
+  }, []);
+
+  const isEpisodeWatched = useCallback(
+    (subjectId: string, season: number, episode: number) => {
+      const list = watchedEpisodes[subjectId];
+      return Boolean(list && list.includes(`${season}:${episode}`));
+    },
+    [watchedEpisodes]
+  );
+
+  const markEpisodeWatched = useCallback((subjectId: string, season: number, episode: number) => {
+    if (!subjectId || season < 1 || episode < 1) return;
+    const key = `${season}:${episode}`;
+    setWatchedEpisodes((prev) => {
+      const existing = prev[subjectId] || [];
+      if (existing.includes(key)) return prev;
+      return {
+        ...prev,
+        [subjectId]: [...existing, key],
+      };
+    });
+  }, []);
+
+  const toggleEpisodeWatched = useCallback((subjectId: string, season: number, episode: number) => {
+    if (!subjectId || season < 1 || episode < 1) return;
+    const key = `${season}:${episode}`;
+    setWatchedEpisodes((prev) => {
+      const existing = prev[subjectId] || [];
+      const next = existing.includes(key)
+        ? existing.filter((k) => k !== key)
+        : [...existing, key];
+      return { ...prev, [subjectId]: next };
+    });
+  }, []);
+
+  const getWatchedCountForSeries = useCallback(
+    (subjectId: string) => watchedEpisodes[subjectId]?.length ?? 0,
+    [watchedEpisodes]
+  );
+
   const value = useMemo<PreferencesContextValue>(
     () => ({
       prefs,
@@ -143,8 +301,34 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({ c
       addRecentSearch,
       removeRecentSearch,
       clearRecentSearches,
+      watchHistory,
+      recordHistoryItem,
+      removeHistoryItem,
+      clearWatchHistory,
+      watchedEpisodes,
+      isEpisodeWatched,
+      markEpisodeWatched,
+      toggleEpisodeWatched,
+      getWatchedCountForSeries,
     }),
-    [prefs, updatePref, resetPrefs, recentSearches, addRecentSearch, removeRecentSearch, clearRecentSearches]
+    [
+      prefs,
+      updatePref,
+      resetPrefs,
+      recentSearches,
+      addRecentSearch,
+      removeRecentSearch,
+      clearRecentSearches,
+      watchHistory,
+      recordHistoryItem,
+      removeHistoryItem,
+      clearWatchHistory,
+      watchedEpisodes,
+      isEpisodeWatched,
+      markEpisodeWatched,
+      toggleEpisodeWatched,
+      getWatchedCountForSeries,
+    ]
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

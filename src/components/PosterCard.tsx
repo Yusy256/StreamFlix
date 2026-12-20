@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bookmark, BookmarkCheck, Play } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, Play } from 'lucide-react';
 import type { MovieBoxItem } from '../types/media';
 import { isSafeHttpsUrl } from '../services/moviebox';
 
@@ -9,6 +9,7 @@ interface PosterCardProps {
   progressPercent?: number;
   subtitleLabel?: string;
   isSaved?: boolean;
+  isWatched?: boolean;
   onToggleSave?: (item: MovieBoxItem) => void;
 }
 
@@ -18,6 +19,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   progressPercent,
   subtitleLabel,
   isSaved = false,
+  isWatched = false,
   onToggleSave,
 }) => {
   const [imgError, setImgError] = useState(false);
@@ -46,7 +48,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/80 rounded-lg"
+        className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/80 rounded-lg"
       >
         <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[#12141A] ring-1 ring-white/10 transition-colors duration-200 group-hover:ring-white/25">
           {showImage ? (
@@ -82,10 +84,19 @@ export const PosterCard: React.FC<PosterCardProps> = ({
             </span>
           </div>
 
+          {isWatched && (
+            <div
+              title="Watched"
+              className="absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[#08090B] shadow-md"
+            >
+              <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+            </div>
+          )}
+
           {typeof progressPercent === 'number' && progressPercent > 0 && (
             <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
               <div
-                className="h-full bg-indigo-500 transition-all"
+                className="h-full bg-amber-500 transition-all"
                 style={{ width: `${Math.min(100, Math.max(2, progressPercent))}%` }}
               />
             </div>
@@ -114,7 +125,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
           aria-label={isSaved ? 'Remove from My List' : 'Save to My List'}
           className={`absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-lg backdrop-blur-md transition-all ${
             isSaved
-              ? 'bg-indigo-600/90 text-white opacity-100'
+              ? 'bg-amber-500 text-[#08090B] opacity-100'
               : 'bg-black/55 text-zinc-200 opacity-0 hover:bg-black/80 hover:text-white group-hover:opacity-100 focus:opacity-100'
           }`}
         >

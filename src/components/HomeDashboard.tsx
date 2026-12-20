@@ -277,7 +277,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     type="button"
                     onClick={() => setIsPaused((p) => !p)}
                     aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                   >
                     {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
                   </button>
@@ -286,7 +286,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous featured movie"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -294,7 +294,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   type="button"
                   onClick={goNext}
                   aria-label="Next featured movie"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -318,7 +318,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlay(currentHero)}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Play Now
@@ -326,9 +326,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSave(currentHero)}
-                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     isSaved
-                      ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/30'
+                      ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
                       : 'border-white/20 bg-black/40 text-zinc-100 hover:border-white/35 hover:bg-black/60'
                   }`}
                 >
@@ -359,14 +359,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       aria-selected={isActive}
                       aria-label={`Show ${slide.title}`}
                       onClick={() => setActiveSlide(idx)}
-                      className={`relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                      className={`relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isActive ? 'w-10 bg-white/25' : 'w-4 bg-white/25 hover:bg-white/45'
                       }`}
                     >
                       {isActive && (
                         <span
                           key={`prog-${slide.subject_id}-${activeSlide}`}
-                          className="absolute inset-0 origin-left rounded-full bg-indigo-400"
+                          className="absolute inset-0 origin-left rounded-full bg-amber-400"
                           style={
                             effectivePaused
                               ? { transform: 'scaleX(1)' }
@@ -477,7 +477,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           {searchLoading ? (
             <div className="flex items-center justify-center py-20 text-zinc-400">
-              <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
+              <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-400" />
               Searching...
             </div>
           ) : searchError ? (

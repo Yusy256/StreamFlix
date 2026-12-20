@@ -1,0 +1,22 @@
+[
+  {
+    "id": "sample-movie-1",
+    "title": "Sample Direct MP4 Movie",
+    "type": "movie",
+    "kind": "direct",
+    "description": "Replace with your own authorized HTTPS media source.",
+    "posterUrl": "https://cdn.example.com/posters/sample-movie-1.jpg",
+    "streamUrl": "https://cdn.example.com/videos/sample-movie-1.mp4",
+    "allowDownload": false
+  },
+  {
+    "id": "sample-hls-1",
+    "title": "Sample HLS Stream",
+    "type": "movie",
+    "kind": "hls",
+    "description": "Replace with your own authorized HLS playlist URL.",
+    "posterUrl": "https://cdn.example.com/posters/sample-hls-1.jpg",
+    "streamUrl": "https://cdn.example.com/hls/sample-hls-1/master.m3u8",
+    "allowDownload": false
+  }
+]

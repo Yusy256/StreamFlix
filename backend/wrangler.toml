@@ -1,0 +1,8 @@
+name = "movie-room-edge-gateway"
+main = "cloudflare/worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Comma-separated allowed browser origins (no wildcards)
+ALLOWED_ORIGINS = "https://movieroom.example.com,https://www.movieroom.example.com"
+# Set ORIGIN_API_URL using: wrangler secret put ORIGIN_API_URL

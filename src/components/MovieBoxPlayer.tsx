@@ -5,11 +5,9 @@ import {
   Bookmark,
   BookmarkCheck,
   Check,
-  ChevronDown,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  Code2,
   Copy,
   Download,
   Loader2,
@@ -21,6 +19,7 @@ import {
   RotateCcw,
   RotateCw,
   SkipForward,
+  Sparkles,
   Subtitles,
   Volume2,
   VolumeX,
@@ -57,7 +56,6 @@ interface MovieBoxPlayerProps {
   onBack: () => void;
 }
 
-type JsonTab = 'stream' | 'captions' | 'detail' | 'episodes';
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
@@ -67,7 +65,15 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
   onBack,
 }) => {
   const { user, watchlistIds, toggleWatchlist, getProgressFor, recordProgress } = useFirebase();
-  const { prefs, updatePref } = usePreferences();
+  const {
+    prefs,
+    updatePref,
+    recordHistoryItem,
+    isEpisodeWatched,
+    markEpisodeWatched,
+    toggleEpisodeWatched,
+    getWatchedCountForSeries,
+  } = usePreferences();
 
   const [activeSubjectId, setActiveSubjectId] = useState(initialItem.subject_id);
   const [detail, setDetail] = useState<MovieBoxDetail | null>(null);
@@ -100,10 +106,10 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
   const [metaError, setMetaError] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [videoPlaybackError, setVideoPlaybackError] = useState<string | null>(null);
+  const [videoErrorStatus, setVideoErrorStatus] = useState<number | null>(null);
+  const [streamRefreshTick, setStreamRefreshTick] = useState(0);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [showJson, setShowJson] = useState(false);
-  const [jsonTab, setJsonTab] = useState<JsonTab>('stream');
 
   // Custom cinema player state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -120,14 +126,23 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
     (value: boolean) => updatePref('autoPlayNext', value),
     [updatePref]
   );
+  const ambientGlow = prefs.ambientGlow;
+  const toggleAmbientGlow = useCallback(
+    () => updatePref('ambientGlow', !prefs.ambientGlow),
+    [prefs.ambientGlow, updatePref]
+  );
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
   const [resumedBanner, setResumedBanner] = useState<number | null>(null);
+  const [ambientUsesVideo, setAmbientUsesVideo] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ambientCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const lastSavedAtRef = useRef<number>(0);
   const resumedForKeyRef = useRef<string>('');
+  const markedCompleteForKeyRef = useRef<string>('');
+  const errorProbeAbortRef = useRef<AbortController | null>(null);
 
   const effectiveSeason = isLikelySeries ? Math.max(1, season) : 0;
   const effectiveEpisode = isLikelySeries ? Math.max(1, episode) : 0;
@@ -139,6 +154,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
     setNextCountdown(null);
     setResumedBanner(null);
     resumedForKeyRef.current = '';
+    markedCompleteForKeyRef.current = '';
   }, [initialItem.subject_id, initialItem.subject_type, initialSeason, initialEpisode]);
 
   const copyText = useCallback(async (text: string, key: string) => {
@@ -249,9 +265,11 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
       return () => controller.abort();
     }
 
+    errorProbeAbortRef.current?.abort();
     setLoadingStreams(true);
     setStreamError(null);
     setVideoPlaybackError(null);
+    setVideoErrorStatus(null);
     setSelectedStreamUrl('');
     setStreamsPayload(null);
     setCaptionsPayload(null);
@@ -327,7 +345,10 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
         if (!controller.signal.aborted) setLoadingStreams(false);
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      errorProbeAbortRef.current?.abort();
+    };
   }, [
     activeSubjectId,
     effectiveSeason,
@@ -338,6 +359,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
     loadingMeta,
     prefs.defaultQuality,
     prefs.defaultSubtitleLang,
+    streamRefreshTick,
   ]);
 
   // Save progress on unmount
@@ -563,29 +585,38 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
   const displayCountry = detail?.country || initialItem.country;
   const isSaved = watchlistIds.has(activeSubjectId);
 
-  const activeJsonPayload = useMemo(() => {
-    switch (jsonTab) {
-      case 'stream':
-        return streamsPayload;
-      case 'captions':
-        return captionsPayload;
-      case 'detail':
-        return detail;
-      case 'episodes':
-        return episodesPayload;
-      default:
-        return streamsPayload;
-    }
-  }, [jsonTab, streamsPayload, captionsPayload, detail, episodesPayload]);
-
-  const formattedJson = useMemo(() => {
-    if (!activeJsonPayload) return 'No data loaded for this endpoint yet.';
-    try {
-      return JSON.stringify(activeJsonPayload, null, 2);
-    } catch {
-      return 'Unable to format JSON response.';
-    }
-  }, [activeJsonPayload]);
+  // Record title visit in Watch History once loaded
+  useEffect(() => {
+    if (!activeSubjectId || (!detail && loadingMeta)) return;
+    recordHistoryItem({
+      subjectId: activeSubjectId,
+      title: displayTitle,
+      type: isLikelySeries ? 'Series' : 'Movie',
+      subjectType: isLikelySeries ? 2 : 1,
+      season: effectiveSeason,
+      episode: effectiveEpisode,
+      cover: displayCover,
+      detailPath:
+        (detail?.subject_id === activeSubjectId ? detail?.detail_path : null) ||
+        initialItem.detail_path,
+      year: displayYear,
+      imdbRating: displayRating,
+      completed: false,
+    });
+  }, [
+    activeSubjectId,
+    detail,
+    loadingMeta,
+    displayTitle,
+    isLikelySeries,
+    effectiveSeason,
+    effectiveEpisode,
+    displayCover,
+    initialItem.detail_path,
+    displayYear,
+    displayRating,
+    recordHistoryItem,
+  ]);
 
   const metaParts: string[] = [];
   if (isLikelySeries) {
@@ -601,9 +632,72 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
   const bufferedPct = duration > 0 ? (bufferedEnd / duration) * 100 : 0;
 
+  // Sample a single frame from the active video into the ambient glow canvas
+  const drawAmbientFrame = useCallback((blend = false) => {
+    const canvas = ambientCanvasRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+      return false;
+    }
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return false;
+    try {
+      ctx.globalAlpha = blend ? 0.22 : 1;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.globalAlpha = 1;
+      setAmbientUsesVideo(true);
+      return true;
+    } catch {
+      // Cross-origin tainted video frame — fall back to poster glow
+      setAmbientUsesVideo(false);
+      return false;
+    }
+  }, []);
+
+  // Reset live video sampling flag when stream changes
+  useEffect(() => {
+    setAmbientUsesVideo(false);
+  }, [playbackVideoUrl]);
+
+  // Continuously sample ambient colors from the active video stream while playing
+  useEffect(() => {
+    if (!ambientGlow || isFullscreen || videoPlaybackError || !playbackVideoUrl) return;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!isPlaying || prefersReducedMotion) {
+      // Draw a single representative frame when paused or reduced-motion is preferred
+      drawAmbientFrame(false);
+      return;
+    }
+
+    let rafId = 0;
+    let lastDrawAt = 0;
+    let active = true;
+
+    const tick = (now: number) => {
+      if (!active) return;
+      if (now - lastDrawAt >= 160) {
+        lastDrawAt = now;
+        drawAmbientFrame(true);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    drawAmbientFrame(true);
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [ambientGlow, isPlaying, isFullscreen, videoPlaybackError, playbackVideoUrl, drawAmbientFrame]);
+
   return (
-    <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-[1360px] overflow-x-clip px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      <div className="relative z-10 mb-4 flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => {
@@ -640,12 +734,27 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
             }
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               isSaved
-                ? 'border-indigo-500/50 bg-indigo-600/20 text-indigo-200 hover:bg-indigo-600/30'
+                ? 'border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
                 : 'border-white/10 bg-[#101319] text-zinc-200 hover:border-white/25 hover:text-white'
             }`}
           >
             {isSaved ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
             {isSaved ? 'In My List' : user ? 'Add to My List' : 'Sign in to Save'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleAmbientGlow}
+            aria-pressed={ambientGlow}
+            title={ambientGlow ? 'Turn off ambient glow' : 'Turn on ambient glow'}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              ambientGlow
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                : 'border-white/10 bg-[#101319] text-zinc-400 hover:border-white/25 hover:text-white'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Ambient</span>
           </button>
 
           <button
@@ -668,17 +777,47 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
         </div>
       </div>
 
-      {/* Custom Dark Cinema Video Stage */}
-      <div
-        ref={stageRef}
-        onMouseMove={revealControls}
-        onMouseLeave={() => isPlaying && setControlsVisible(false)}
-        className="group relative overflow-hidden rounded-xl bg-black ring-1 ring-white/10"
-      >
+      {/* Custom Dark Cinema Video Stage with Dynamic Ambient Glow */}
+      <div className="relative">
+        {/* Ambient Glow Layer (samples live video frames, falls back to blurred poster) */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-x-4 -inset-y-5 z-0 overflow-visible rounded-[2rem] transition-opacity duration-700 sm:-inset-x-10 sm:-inset-y-8 ${
+            ambientGlow && !isFullscreen ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          {displayCover && (
+            <img
+              src={displayCover}
+              alt=""
+              className={`absolute inset-0 h-full w-full scale-105 rounded-[2rem] object-cover blur-[64px] saturate-[1.8] brightness-110 transition-opacity duration-700 sm:blur-[88px] ${
+                ambientUsesVideo && !videoPlaybackError ? 'opacity-0' : 'opacity-45'
+              }`}
+            />
+          )}
+          <canvas
+            ref={ambientCanvasRef}
+            width={48}
+            height={27}
+            className={`h-full w-full scale-105 rounded-[2rem] blur-[56px] saturate-[1.85] brightness-125 transition-opacity duration-700 sm:blur-[84px] ${
+              ambientUsesVideo && !videoPlaybackError ? 'opacity-60' : 'opacity-0'
+            }`}
+          />
+          {!displayCover && !ambientUsesVideo && (
+            <div className="absolute inset-4 rounded-[2rem] bg-amber-500/20 blur-[80px]" />
+          )}
+        </div>
+
+        <div
+          ref={stageRef}
+          onMouseMove={revealControls}
+          onMouseLeave={() => isPlaying && setControlsVisible(false)}
+          className="group relative z-10 overflow-hidden rounded-xl bg-black ring-1 ring-white/10"
+        >
         <div className="relative aspect-video w-full bg-black">
           {loadingStreams ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#0C0E13] text-zinc-400">
-              <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />
+              <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
               <p className="text-sm">
                 Resolving streams{isLikelySeries ? ` for S${effectiveSeason} E${effectiveEpisode}` : ''}...
               </p>
@@ -711,7 +850,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
               <button
                 type="button"
                 onClick={() => copyText(safeVideoUrl, 'dashUrl')}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-[#08090B] hover:bg-amber-400"
               >
                 {copiedKey === 'dashUrl' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {copiedKey === 'dashUrl' ? 'Copied Manifest URL' : 'Copy Manifest URL'}
@@ -763,6 +902,12 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                     }
                   }
                 }}
+                onLoadedData={() => {
+                  if (ambientGlow) drawAmbientFrame(false);
+                }}
+                onSeeked={() => {
+                  if (ambientGlow) drawAmbientFrame(false);
+                }}
                 onTimeUpdate={(e) => {
                   const el = e.currentTarget;
                   setCurrentTime(el.currentTime);
@@ -772,10 +917,53 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                   if (Date.now() - lastSavedAtRef.current > 15000) {
                     persistProgressNow(el.currentTime, el.duration);
                   }
+                  if (Number.isFinite(el.duration) && el.duration > 0 && el.currentTime / el.duration >= 0.9) {
+                    const completeKey = `${activeSubjectId}:${effectiveSeason}:${effectiveEpisode}`;
+                    if (markedCompleteForKeyRef.current !== completeKey) {
+                      markedCompleteForKeyRef.current = completeKey;
+                      if (isLikelySeries) {
+                        markEpisodeWatched(activeSubjectId, effectiveSeason, effectiveEpisode);
+                      }
+                      recordHistoryItem({
+                        subjectId: activeSubjectId,
+                        title: displayTitle,
+                        type: isLikelySeries ? 'Series' : 'Movie',
+                        subjectType: isLikelySeries ? 2 : 1,
+                        season: effectiveSeason,
+                        episode: effectiveEpisode,
+                        cover: displayCover,
+                        detailPath:
+                          (detail?.subject_id === activeSubjectId ? detail?.detail_path : null) ||
+                          initialItem.detail_path,
+                        year: displayYear,
+                        imdbRating: displayRating,
+                        completed: true,
+                      });
+                    }
+                  }
                 }}
                 onEnded={() => {
                   setIsPlaying(false);
                   persistProgressNow(duration, duration);
+                  markedCompleteForKeyRef.current = `${activeSubjectId}:${effectiveSeason}:${effectiveEpisode}`;
+                  if (isLikelySeries) {
+                    markEpisodeWatched(activeSubjectId, effectiveSeason, effectiveEpisode);
+                  }
+                  recordHistoryItem({
+                    subjectId: activeSubjectId,
+                    title: displayTitle,
+                    type: isLikelySeries ? 'Series' : 'Movie',
+                    subjectType: isLikelySeries ? 2 : 1,
+                    season: effectiveSeason,
+                    episode: effectiveEpisode,
+                    cover: displayCover,
+                    detailPath:
+                      (detail?.subject_id === activeSubjectId ? detail?.detail_path : null) ||
+                      initialItem.detail_path,
+                    year: displayYear,
+                    imdbRating: displayRating,
+                    completed: true,
+                  });
                   if (autoPlayNext && nextEpisodeTarget) {
                     setNextCountdown(8);
                   }
@@ -788,12 +976,67 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                     3: 'Decode error',
                     4: 'Source not supported',
                   };
-                  const detailMsg = mediaErr
+                  const fallbackDetail = mediaErr
                     ? `${codeLabels[mediaErr.code] || `Error ${mediaErr.code}`}${mediaErr.message ? `: ${mediaErr.message}` : ''}`
                     : 'Unknown media error';
-                  setVideoPlaybackError(
-                    `Video playback failed (${detailMsg}). Try switching quality or refreshing the title.`
-                  );
+
+                  if (!playbackVideoUrl) {
+                    setVideoErrorStatus(null);
+                    setVideoPlaybackError(
+                      `Video playback failed (${fallbackDetail}). Try switching quality or refreshing the title.`
+                    );
+                    return;
+                  }
+
+                  errorProbeAbortRef.current?.abort();
+                  const probeController = new AbortController();
+                  errorProbeAbortRef.current = probeController;
+
+                  setVideoPlaybackError('Checking why the stream failed to load...');
+                  void fetch(playbackVideoUrl, {
+                    method: 'GET',
+                    headers: { Range: 'bytes=0-0' },
+                    signal: probeController.signal,
+                  })
+                    .then(async (resp) => {
+                      if (probeController.signal.aborted) return;
+                      if (!resp.ok && resp.status !== 206) {
+                        setVideoErrorStatus(resp.status);
+                        let serverMsg = '';
+                        const ct = resp.headers.get('content-type') || '';
+                        if (ct.includes('application/json')) {
+                          const data = (await resp.json().catch(() => null)) as {
+                            error?: string;
+                          } | null;
+                          if (data?.error) serverMsg = data.error;
+                        }
+                        if (serverMsg) {
+                          setVideoPlaybackError(serverMsg);
+                        } else if (resp.status === 426 || resp.status === 428) {
+                          setVideoPlaybackError(
+                            `MovieBox's video CDN blocked this server's request (HTTP ${resp.status} Forbidden). Copy the stream link to open it externally with the MovieBox Referer, or run this app from a non-datacenter network.`
+                          );
+                        } else {
+                          setVideoPlaybackError(
+                            `Video proxy returned HTTP ${resp.status}. Try refreshing the title, switching quality, or copying the stream link.`
+                          );
+                        }
+                        return;
+                      }
+                      // Server returned valid media bytes, so this is genuinely a client codec/decode issue.
+                      resp.body?.cancel().catch(() => {});
+                      setVideoErrorStatus(null);
+                      setVideoPlaybackError(
+                        `Browser could not decode this video (${fallbackDetail}). Try switching to a different quality (H.264 MP4).`
+                      );
+                    })
+                    .catch(() => {
+                      if (probeController.signal.aborted) return;
+                      setVideoErrorStatus(null);
+                      setVideoPlaybackError(
+                        `Video playback failed (${fallbackDetail}). Try switching quality or refreshing the title.`
+                      );
+                    });
                 }}
                 className="h-full w-full cursor-pointer bg-black object-contain"
               >
@@ -809,8 +1052,86 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                 )}
               </video>
 
+              {/* Playback Error Overlay inside Video Stage */}
+              {videoPlaybackError && (
+                <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0C0E13]/95 px-6 text-center backdrop-blur-sm">
+                  <div className="max-w-lg space-y-4">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
+                      <AlertTriangle className="h-6 w-6" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="font-display text-lg font-semibold text-white">
+                        {videoErrorStatus === 426 || videoErrorStatus === 428
+                          ? `Stream Blocked by Upstream CDN (HTTP ${videoErrorStatus})`
+                          : videoErrorStatus
+                          ? `Stream Unavailable (HTTP ${videoErrorStatus})`
+                          : 'Playback Error'}
+                      </h3>
+                      <p className="text-sm leading-relaxed text-zinc-300">{videoPlaybackError}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      {safeVideoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => copyText(safeVideoUrl, 'errUrlOverlay')}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400"
+                        >
+                          {copiedKey === 'errUrlOverlay' ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              Copied Stream Link
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Copy Stream Link
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {(() => {
+                        const altMp4 = streams.find(
+                          (s) =>
+                            s.format.toUpperCase() === 'MP4' &&
+                            !s.is_stub &&
+                            s.url !== selectedStreamUrl &&
+                            isSafeHttpsUrl(s.url)
+                        );
+                        if (!altMp4) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              errorProbeAbortRef.current?.abort();
+                              setVideoPlaybackError(null);
+                              setVideoErrorStatus(null);
+                              setSelectedStreamUrl(altMp4.url);
+                            }}
+                            className="rounded-lg border border-white/15 bg-[#171A22] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white"
+                          >
+                            Try {altMp4.quality}
+                          </button>
+                        );
+                      })()}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          errorProbeAbortRef.current?.abort();
+                          setVideoPlaybackError(null);
+                          setVideoErrorStatus(null);
+                          setStreamRefreshTick((v) => v + 1);
+                        }}
+                        className="rounded-lg border border-white/15 bg-[#171A22] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white"
+                      >
+                        Refresh Streams
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Center Play Indicator when paused */}
-              {!isPlaying && nextCountdown === null && (
+              {!isPlaying && nextCountdown === null && !videoPlaybackError && (
                 <button
                   type="button"
                   onClick={togglePlay}
@@ -836,7 +1157,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                       }
                       setResumedBanner(null);
                     }}
-                    className="font-medium text-indigo-400 hover:text-indigo-300"
+                    className="font-medium text-amber-400 hover:text-amber-300"
                   >
                     Start over
                   </button>
@@ -888,7 +1209,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                       style={{ width: `${bufferedPct}%` }}
                     />
                     <div
-                      className="relative h-full rounded-full bg-indigo-500"
+                      className="relative h-full rounded-full bg-amber-500"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
@@ -975,7 +1296,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                           }
                         }}
                         aria-label="Volume"
-                        className="hidden h-1 w-16 cursor-pointer accent-indigo-500 sm:block"
+                        className="hidden h-1 w-16 cursor-pointer accent-amber-500 sm:block"
                       />
                     </div>
 
@@ -1019,39 +1340,24 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
             </>
           )}
         </div>
-
-        {videoPlaybackError && playbackVideoUrl && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-              <span>{videoPlaybackError}</span>
-            </div>
-            {safeVideoUrl && (
-              <button
-                type="button"
-                onClick={() => copyText(safeVideoUrl, 'errUrl')}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded border border-amber-400/30 bg-black/30 px-2.5 py-1 font-medium text-amber-100 hover:bg-black/50"
-              >
-                {copiedKey === 'errUrl' ? 'Copied URL' : 'Copy Stream URL'}
-              </button>
-            )}
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Controls Bar: Quality, Subtitles, Dubs, Download, Copy URL */}
-      <div className="mt-4 grid gap-3 rounded-xl bg-[#0F1116] p-4 ring-1 ring-white/10 lg:grid-cols-[1fr_auto] lg:items-center">
+      <div className="relative z-10 mt-4 grid gap-3 rounded-xl bg-[#0F1116] p-4 ring-1 ring-white/10 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="font-medium text-zinc-300">Quality</span>
             <select
               value={selectedStreamUrl}
               onChange={(e) => {
+                errorProbeAbortRef.current?.abort();
                 setVideoPlaybackError(null);
+                setVideoErrorStatus(null);
                 setSelectedStreamUrl(e.target.value);
               }}
               disabled={streams.length === 0}
-              className="max-w-[270px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+              className="max-w-[270px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-amber-500 focus:outline-none disabled:opacity-50"
             >
               {streams.length === 0 ? (
                 <option value="">No streams</option>
@@ -1072,7 +1378,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
             <select
               value={selectedCaptionUrl}
               onChange={(e) => setSelectedCaptionUrl(e.target.value)}
-              className="max-w-[180px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              className="max-w-[180px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
             >
               <option value="off">Subtitles Off ({captions.length})</option>
               {captions.map((cap) => (
@@ -1116,7 +1422,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
                   persistProgressNow();
                   setActiveSubjectId(e.target.value);
                 }}
-                className="rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                className="rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
               >
                 {detail.dubs.map((dub) => (
                   <option key={dub.subject_id} value={dub.subject_id}>
@@ -1133,7 +1439,7 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
             <a
               href={getDownloadVideoUrl(safeVideoUrl, downloadFilename)}
               download={downloadFilename}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400"
             >
               <Download className="h-3.5 w-3.5" />
               Download MP4
@@ -1158,20 +1464,11 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
               )}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowJson((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#171A22] px-2.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-white/25 hover:text-white"
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            JSON
-            {showJson ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-          </button>
         </div>
       </div>
 
       {/* Metadata & Episode Picker */}
-      <div className={`mt-6 grid gap-8 ${isLikelySeries && realSeasons.length > 0 ? 'lg:grid-cols-[1fr_360px]' : ''}`}>
+      <div className={`relative z-10 mt-6 grid gap-8 ${isLikelySeries && realSeasons.length > 0 ? 'lg:grid-cols-[1fr_360px]' : ''}`}>
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
             {displayTitle}
@@ -1192,52 +1489,26 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
               Sign in with Google to sync resume timestamps and My List across devices.
             </p>
           )}
-
-          {showJson && (
-            <div className="mt-6 overflow-hidden rounded-xl border border-white/10 bg-[#0B0D12]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
-                <div className="flex items-center gap-4 text-xs font-medium">
-                  {(['stream', 'captions', 'detail', 'episodes'] as JsonTab[]).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setJsonTab(tab)}
-                      className={`pb-0.5 capitalize transition-colors ${
-                        jsonTab === tab
-                          ? 'border-b-2 border-indigo-500 text-white'
-                          : 'text-zinc-500 hover:text-zinc-300'
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyText(formattedJson, 'rawJson')}
-                  className="inline-flex items-center gap-1 rounded border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:border-white/25 hover:text-white"
-                >
-                  {copiedKey === 'rawJson' ? 'Copied' : 'Copy JSON'}
-                </button>
-              </div>
-              <pre className="max-h-[380px] overflow-auto p-4 font-mono text-[11px] leading-relaxed text-zinc-300">
-                {formattedJson}
-              </pre>
-            </div>
-          )}
         </div>
 
         {isLikelySeries && realSeasons.length > 0 && (
           <aside className="rounded-xl bg-[#0F1116] p-4 ring-1 ring-white/10">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-semibold text-white">Episodes</h2>
+              <div className="flex items-baseline gap-2">
+                <h2 className="font-display text-sm font-semibold text-white">Episodes</h2>
+                {getWatchedCountForSeries(activeSubjectId) > 0 && (
+                  <span className="font-mono text-[10px] tabular-nums text-amber-400">
+                    {getWatchedCountForSeries(activeSubjectId)} watched
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-3">
                 <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                   <input
                     type="checkbox"
                     checked={autoPlayNext}
                     onChange={(e) => setAutoPlayNext(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded accent-indigo-500"
+                    className="h-3.5 w-3.5 rounded accent-amber-500"
                   />
                   Auto-next
                 </label>
@@ -1264,45 +1535,75 @@ export const MovieBoxPlayer: React.FC<MovieBoxPlayerProps> = ({
               </div>
             </div>
 
-            <div className="mb-3 flex flex-wrap gap-1.5 border-b border-white/10 pb-3">
-              {realSeasons.map((s) => (
-                <button
-                  key={s.season}
-                  type="button"
-                  onClick={() => {
-                    persistProgressNow();
-                    setSeason(s.season);
-                    setEpisode(1);
-                  }}
-                  className={`rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
-                    effectiveSeason === s.season
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-[#171A22] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  S{s.season}
-                </button>
-              ))}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex flex-wrap gap-1.5">
+                {realSeasons.map((s) => (
+                  <button
+                    key={s.season}
+                    type="button"
+                    onClick={() => {
+                      persistProgressNow();
+                      setSeason(s.season);
+                      setEpisode(1);
+                    }}
+                    className={`rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
+                      effectiveSeason === s.season
+                        ? 'bg-amber-500 font-semibold text-[#08090B]'
+                        : 'bg-[#171A22] text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    S{s.season}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleEpisodeWatched(activeSubjectId, effectiveSeason, effectiveEpisode)}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                  isEpisodeWatched(activeSubjectId, effectiveSeason, effectiveEpisode)
+                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                    : 'bg-[#171A22] text-zinc-400 hover:text-white'
+                }`}
+              >
+                <CheckCircle2 className="h-3 w-3" />
+                {isEpisodeWatched(activeSubjectId, effectiveSeason, effectiveEpisode)
+                  ? `S${effectiveSeason}E${effectiveEpisode} Watched`
+                  : `Mark watched`}
+              </button>
             </div>
 
             <div className="grid max-h-[300px] grid-cols-5 gap-1.5 overflow-y-auto pr-1">
-              {episodeNumbers.map((epNum) => (
-                <button
-                  key={epNum}
-                  type="button"
-                  onClick={() => {
-                    persistProgressNow();
-                    setEpisode(epNum);
-                  }}
-                  className={`rounded-md py-2 font-mono text-xs tabular-nums transition-colors ${
-                    effectiveEpisode === epNum
-                      ? 'bg-indigo-600 font-semibold text-white'
-                      : 'bg-[#171A22] text-zinc-300 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  {epNum}
-                </button>
-              ))}
+              {episodeNumbers.map((epNum) => {
+                const watched = isEpisodeWatched(activeSubjectId, effectiveSeason, epNum);
+                const isActive = effectiveEpisode === epNum;
+                return (
+                  <button
+                    key={epNum}
+                    type="button"
+                    onClick={() => {
+                      persistProgressNow();
+                      setEpisode(epNum);
+                    }}
+                    aria-label={`Episode ${epNum}${watched ? ' (watched)' : ''}`}
+                    className={`relative rounded-md py-2 font-mono text-xs tabular-nums transition-colors ${
+                      isActive
+                        ? 'bg-amber-500 font-semibold text-[#08090B]'
+                        : watched
+                        ? 'bg-amber-500/15 text-amber-200 ring-1 ring-amber-500/30 hover:bg-amber-500/25'
+                        : 'bg-[#171A22] text-zinc-300 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {epNum}
+                    {watched && (
+                      <Check
+                        className={`absolute right-1 top-1 h-2.5 w-2.5 stroke-[3] ${
+                          isActive ? 'text-[#08090B]' : 'text-amber-400'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </aside>
         )}
