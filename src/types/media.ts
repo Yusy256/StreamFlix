@@ -18,6 +18,7 @@ export interface MediaItem {
   language: string | null;
   vj_name?: string | null;
   duration: number | null;
+  catalog?: 'translated' | 'original';
 }
 
 export interface MediaDub {

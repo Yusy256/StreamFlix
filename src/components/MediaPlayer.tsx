@@ -43,6 +43,12 @@ import {
   getCatalogStreams,
   isSafeHttpsUrl,
 } from '../services/catalog';
+import {
+  getOriginalCaptions,
+  getOriginalDetail,
+  getOriginalSeasons,
+  getOriginalStreams,
+} from '../services/original';
 import { useFirebase } from '../contexts/FirebaseContext';
 import { usePreferences } from '../contexts/PreferencesContext';
 
@@ -73,8 +79,19 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   } = usePreferences();
 
   const [activeSubjectId, setActiveSubjectId] = useState(initialItem.subject_id);
+  const [activeDetailPath, setActiveDetailPath] = useState(
+    initialItem.detail_path || initialItem.subject_id
+  );
   const [detail, setDetail] = useState<MediaDetail | null>(null);
   const [seasons, setSeasons] = useState<MediaSeason[]>([]);
+
+  const isOriginalCatalog = useMemo(() => {
+    if (initialItem.catalog === 'original') return true;
+    const dp = initialItem.detail_path || '';
+    // Translated YOCINEMA IDs are 24-char MongoDB hex ObjectIds; Axis detailPaths are slugs (e.g. oppenheimer-Akh5Nrwl7o)
+    if (dp && !/^[0-9a-fA-F]{24}$/.test(dp) && !/^\d{5,30}$/.test(dp)) return true;
+    return false;
+  }, [initialItem.catalog, initialItem.detail_path]);
 
   const realSeasons = useMemo(
     () => seasons.filter((s) => s.season >= 1 && s.episode_count >= 1),
@@ -140,13 +157,14 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
 
   useEffect(() => {
     setActiveSubjectId(initialItem.subject_id);
+    setActiveDetailPath(initialItem.detail_path || initialItem.subject_id);
     setSeason(initialItem.subject_type === 2 ? Math.max(1, initialSeason) : 0);
     setEpisode(initialItem.subject_type === 2 ? Math.max(1, initialEpisode) : 0);
     setNextCountdown(null);
     setResumedBanner(null);
     resumedForKeyRef.current = '';
     markedCompleteForKeyRef.current = '';
-  }, [initialItem.subject_id, initialItem.subject_type, initialSeason, initialEpisode]);
+  }, [initialItem.subject_id, initialItem.detail_path, initialItem.subject_type, initialSeason, initialEpisode]);
 
   const copyText = useCallback(async (text: string, key: string) => {
     try {
@@ -204,12 +222,19 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
     setDetail(null);
     setSeasons([]);
 
-    Promise.all([
-      getCatalogDetail(activeSubjectId, controller.signal),
-      getCatalogEpisodes(activeSubjectId, controller.signal).catch(
-        (): MediaEpisodesResponse => ({ subject_id: activeSubjectId, seasons: [] })
-      ),
-    ])
+    const detailReq = isOriginalCatalog
+      ? getOriginalDetail(activeDetailPath, controller.signal)
+      : getCatalogDetail(activeSubjectId, controller.signal);
+
+    const seasonsReq = isOriginalCatalog
+      ? getOriginalSeasons(activeDetailPath, controller.signal).catch(
+          (): MediaEpisodesResponse => ({ subject_id: activeDetailPath, seasons: [] })
+        )
+      : getCatalogEpisodes(activeSubjectId, controller.signal).catch(
+          (): MediaEpisodesResponse => ({ subject_id: activeSubjectId, seasons: [] })
+        );
+
+    Promise.all([detailReq, seasonsReq])
       .then(([detailData, epData]) => {
         setDetail(detailData);
         const validSeasons = (epData.seasons || []).filter((s) => s.season >= 1 && s.episode_count >= 1);
@@ -229,17 +254,12 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
       });
 
     return () => controller.abort();
-  }, [activeSubjectId]);
+  }, [activeSubjectId, activeDetailPath, isOriginalCatalog]);
 
-  // Resolve streams & captions
+  // Resolve streams (and non-blocking captions for original catalog)
   useEffect(() => {
     const controller = new AbortController();
-    const detailPath =
-      detail?.subject_id === activeSubjectId && detail?.detail_path
-        ? detail.detail_path
-        : activeSubjectId === initialItem.subject_id
-        ? initialItem.detail_path || ''
-        : '';
+    const detailPath = activeDetailPath || initialItem.detail_path || '';
 
     setLoadingStreams(true);
     setStreamError(null);
@@ -247,27 +267,33 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
     setSelectedStreamUrl('');
     setStreamsPayload(null);
     setCaptionsPayload(null);
+    setSelectedCaptionUrl('off');
     setNextCountdown(null);
     setCurrentTime(0);
     setDuration(0);
     setBufferedEnd(0);
     setIsPlaying(false);
 
-    Promise.all([
-      getCatalogStreams(activeSubjectId, effectiveSeason, effectiveEpisode, detailPath, controller.signal),
-      getCatalogCaptions(activeSubjectId, effectiveSeason, effectiveEpisode, undefined, controller.signal).catch(
-        () => ({
-          subject_id: activeSubjectId,
-          season: effectiveSeason,
-          episode: effectiveEpisode,
-          count: 0,
-          captions: [],
-        })
-      ),
-    ])
-      .then(([streamData, capData]) => {
+    const streamPromise = isOriginalCatalog
+      ? getOriginalStreams(
+          detailPath,
+          isLikelySeries,
+          Math.max(1, effectiveSeason),
+          Math.max(1, effectiveEpisode),
+          controller.signal
+        )
+      : getCatalogStreams(
+          activeSubjectId,
+          effectiveSeason,
+          effectiveEpisode,
+          detailPath,
+          controller.signal
+        );
+
+    streamPromise
+      .then((streamData) => {
+        if (controller.signal.aborted) return;
         setStreamsPayload(streamData);
-        setCaptionsPayload(capData);
 
         const playable = streamData.streams.filter((s) => !s.is_stub && isSafeHttpsUrl(s.url));
         const preferredQualityNum =
@@ -279,32 +305,64 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
           playable[0] ||
           null;
         setSelectedStreamUrl(preferred ? preferred.url : '');
+        setLoadingStreams(false);
 
-        if (prefs.defaultSubtitleLang === 'off') {
-          setSelectedCaptionUrl('off');
-        } else {
-          const targetLang = prefs.defaultSubtitleLang.toLowerCase();
-          const matchedCap = capData.captions.find((c) =>
-            c.code.toLowerCase().startsWith(targetLang)
-          );
-          setSelectedCaptionUrl(matchedCap ? matchedCap.url : 'off');
-        }
+        // Fetch captions after stream resolves so playback is never blocked
+        const capPromise = isOriginalCatalog
+          ? getOriginalCaptions(
+              detailPath,
+              isLikelySeries,
+              effectiveSeason,
+              effectiveEpisode,
+              controller.signal
+            )
+          : getCatalogCaptions(
+              activeSubjectId,
+              effectiveSeason,
+              effectiveEpisode,
+              undefined,
+              controller.signal
+            );
+
+        capPromise
+          .then((capData) => {
+            if (controller.signal.aborted) return;
+            setCaptionsPayload(capData);
+            if (prefs.defaultSubtitleLang === 'off') {
+              setSelectedCaptionUrl('off');
+            } else {
+              const targetLang = prefs.defaultSubtitleLang.toLowerCase();
+              const matchedCap =
+                capData.captions.find((c) => c.code.toLowerCase().startsWith(targetLang)) ||
+                (isOriginalCatalog
+                  ? capData.captions.find(
+                      (c) =>
+                        c.code.toLowerCase() === 'en' ||
+                        c.language.toLowerCase() === 'english'
+                    )
+                  : undefined);
+              setSelectedCaptionUrl(matchedCap ? matchedCap.url : 'off');
+            }
+          })
+          .catch(() => {
+            // Optional captions — ignore failure and play without subtitles
+          });
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
         setStreamError(err instanceof Error ? err.message : 'Unable to resolve streams.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingStreams(false);
+        setLoadingStreams(false);
       });
 
     return () => controller.abort();
   }, [
     activeSubjectId,
+    activeDetailPath,
+    isOriginalCatalog,
+    isLikelySeries,
     effectiveSeason,
     effectiveEpisode,
     initialItem.detail_path,
-    initialItem.subject_id,
     prefs.defaultQuality,
     prefs.defaultSubtitleLang,
   ]);
@@ -1160,6 +1218,35 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
               ))}
             </select>
           </label>
+
+          {isOriginalCatalog && detail && detail.dubs && detail.dubs.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-zinc-400">
+              <Volume2 className="h-3.5 w-3.5 text-zinc-400" />
+              <select
+                value={activeDetailPath}
+                onChange={(e) => {
+                  persistProgressNow();
+                  setVideoPlaybackError(null);
+                  setActiveDetailPath(e.target.value);
+                }}
+                aria-label="Audio track"
+                className="max-w-[180px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+              >
+                {!detail.dubs.some(
+                  (d) => d.subject_id === (initialItem.detail_path || initialItem.subject_id)
+                ) && (
+                  <option value={initialItem.detail_path || initialItem.subject_id}>
+                    Original Audio
+                  </option>
+                )}
+                {detail.dubs.map((dub) => (
+                  <option key={dub.subject_id} value={dub.subject_id}>
+                    {dub.lang_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

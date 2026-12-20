@@ -24,12 +24,13 @@ import {
 import { PosterCard } from './components/PosterCard';
 import { MediaPlayer } from './components/MediaPlayer';
 import { HomeDashboard } from './components/HomeDashboard';
+import { OriginalTab } from './components/OriginalTab';
 import { SearchBar } from './components/SearchBar';
 import { ProfileSettingsModal } from './components/ProfileSettingsModal';
 import { useFirebase } from './contexts/FirebaseContext';
 import { usePreferences } from './contexts/PreferencesContext';
 
-type TabKey = 'home' | 'movies' | 'tv-series' | 'mylist';
+type TabKey = 'home' | 'movies' | 'tv-series' | 'original' | 'mylist';
 
 const SORT_OPTIONS: Array<{ value: CatalogSort; label: string }> = [
   { value: 'RECOMMEND', label: 'Featured' },
@@ -607,6 +608,7 @@ export default function App() {
                 { key: 'home', label: 'Home' },
                 { key: 'movies', label: 'Movies' },
                 { key: 'tv-series', label: 'TV Series' },
+                { key: 'original', label: 'Non-Translated' },
                 { key: 'mylist', label: 'My List' },
               ] as Array<{ key: TabKey; label: string }>
             ).map((nav) => {
@@ -679,6 +681,7 @@ export default function App() {
               { key: 'home', label: 'Home' },
               { key: 'movies', label: 'Movies' },
               { key: 'tv-series', label: 'TV Series' },
+              { key: 'original', label: 'Non-Translated' },
               { key: 'mylist', label: 'My List' },
             ] as Array<{ key: TabKey; label: string }>
           ).map((nav) => {
@@ -958,6 +961,13 @@ export default function App() {
               </>
             )}
           </div>
+        ) : activeTab === 'original' ? (
+          <OriginalTab
+            onSelect={(item) => openItem(item)}
+            watchlistIds={watchlistIds}
+            watchedIds={watchedCompletedIds}
+            onToggleSave={(item) => void toggleWatchlist(item)}
+          />
         ) : activeTab === 'mylist' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
             <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">My List</h1>

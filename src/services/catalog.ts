@@ -45,7 +45,11 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 export function isSafeHttpsUrl(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (trimmed.startsWith('/api/catalog/') && !trimmed.includes('..') && !trimmed.startsWith('//')) {
+  if (
+    (trimmed.startsWith('/api/catalog/') || trimmed.startsWith('/api/original/')) &&
+    !trimmed.includes('..') &&
+    !trimmed.startsWith('//')
+  ) {
     return trimmed;
   }
   if (!trimmed.startsWith('https://')) return null;

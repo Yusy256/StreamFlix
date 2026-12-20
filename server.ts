@@ -909,6 +909,536 @@ export function createApiApp(): express.Express {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // Non-Translated Catalog API (https://axis.yocinema.dpdns.org)
+  // Uses the same server-side YOCINEMA_API_KEY via X-API-Key header.
+  // ---------------------------------------------------------------------------
+  const AXIS_BASE = 'https://axis.yocinema.dpdns.org';
+  const SAFE_DETAIL_PATH_REGEX = /^[a-zA-Z0-9._-]{1,180}$/;
+  const axisCache = new Map<string, { expiresAt: number; value: unknown }>();
+
+  const AXIS_TTL = {
+    LIST: 5 * 60 * 1000,
+    FILTERS: 30 * 60 * 1000,
+    DETAILS: 30 * 60 * 1000,
+    SEASONS: 60 * 60 * 1000,
+    CAPTIONS: 30 * 60 * 1000,
+    STREAM: 60 * 1000,
+  };
+
+  function getAxisCached<T>(key: string): T | null {
+    const entry = axisCache.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      axisCache.delete(key);
+      return null;
+    }
+    return entry.value as T;
+  }
+
+  function setAxisCached(key: string, value: unknown, ttlMs: number) {
+    if (axisCache.size > 400) {
+      const oldestKey = axisCache.keys().next().value;
+      if (oldestKey) axisCache.delete(oldestKey);
+    }
+    axisCache.set(key, { expiresAt: Date.now() + ttlMs, value });
+  }
+
+  function extractAxisErrorMessage(body: unknown, status: number): string {
+    if (body && typeof body === 'object') {
+      const rec = body as Record<string, unknown>;
+      const dataObj = rec.data && typeof rec.data === 'object' ? (rec.data as Record<string, unknown>) : null;
+      const msg = rec.error ?? rec.message ?? dataObj?.error ?? dataObj?.message;
+      if (typeof msg === 'string' && msg.trim()) return msg.trim();
+    }
+    return `Axis API returned HTTP ${status}`;
+  }
+
+  async function axisJson<T>(apiPath: string, ttlMs = 0): Promise<T> {
+    if (ttlMs > 0) {
+      const hit = getAxisCached<T>(apiPath);
+      if (hit !== null) return hit;
+    }
+    const apiKey = getApiKey();
+    if (!apiKey) {
+      const err = new Error('YOCINEMA_API_KEY is required in server secrets to access the Non-Translated catalog.') as Error & { status?: number };
+      err.status = 401;
+      throw err;
+    }
+
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const resp = await fetch(`${AXIS_BASE}${apiPath}`, {
+          headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        const body = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const isRetryable = resp.status === 502 || resp.status === 504 || resp.status === 500;
+          const err = new Error(extractAxisErrorMessage(body, resp.status)) as Error & { status?: number };
+          err.status = resp.status;
+          if (isRetryable && attempt === 0) {
+            lastErr = err;
+            await new Promise((r) => setTimeout(r, 800));
+            continue;
+          }
+          throw err;
+        }
+        if (ttlMs > 0) setAxisCached(apiPath, body, ttlMs);
+        return body as T;
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0 && !(err && typeof err === 'object' && 'status' in err && (err as { status: number }).status < 500)) {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('Axis API request failed.');
+  }
+
+  interface RawAxisSubject {
+    title?: string;
+    subjectId?: string | number;
+    subjectType?: number;
+    type?: string;
+    detailPath?: string;
+    genre?: string;
+    imdbRating?: string | number;
+    imdbRatingValue?: string | number;
+    country?: string;
+    countryName?: string;
+    description?: string;
+    releaseDate?: string;
+    duration?: number;
+    cover?: string;
+    bannerImage?: string;
+    hasResource?: boolean;
+  }
+
+  function isAxisNigerian(s: RawAxisSubject): boolean {
+    const c = String(s.country ?? s.countryName ?? '').trim().toLowerCase();
+    return c === 'nigeria';
+  }
+
+  function isAxisPlayable(s: RawAxisSubject): boolean {
+    const t = String(s.type ?? '').toLowerCase();
+    const okType =
+      t === 'movie' ||
+      t === 'tv' ||
+      t === 'series' ||
+      t === 'animation' ||
+      s.subjectType === 1 ||
+      s.subjectType === 2;
+    return okType && s.hasResource !== false;
+  }
+
+  function mapAxisSubject(s: RawAxisSubject): (MappedMediaItem & { catalog: 'original' }) | null {
+    const detailPath = String(s.detailPath || '').trim();
+    const subjectId = String(s.subjectId || detailPath || '').trim();
+    if (!detailPath || !subjectId) return null;
+    const isSeries =
+      s.subjectType === 2 || String(s.type || '').toLowerCase() === 'tv' || String(s.type || '').toLowerCase() === 'series';
+    const releaseDate = typeof s.releaseDate === 'string' && s.releaseDate.trim() ? s.releaseDate.trim() : null;
+    const year = releaseDate && /^\d{4}/.test(releaseDate) ? releaseDate.slice(0, 4) : null;
+    const ratingRaw = s.imdbRatingValue ?? s.imdbRating;
+    const ratingNum = Number(ratingRaw);
+    const imdbRating = Number.isFinite(ratingNum) && ratingNum > 0 ? ratingNum.toFixed(1) : null;
+    const country = String(s.countryName ?? s.country ?? '').trim() || null;
+    const cover = typeof s.cover === 'string' && s.cover.startsWith('https://') ? s.cover : null;
+    const banner = typeof s.bannerImage === 'string' && s.bannerImage.startsWith('https://') ? s.bannerImage : cover;
+
+    return {
+      subject_id: subjectId,
+      title: String(s.title || 'Untitled').trim(),
+      type: isSeries ? 'Series' : 'Movie',
+      subject_type: isSeries ? 2 : 1,
+      release_date: releaseDate,
+      year,
+      imdb_rating: imdbRating,
+      genre: typeof s.genre === 'string' && s.genre.trim() ? s.genre.trim() : null,
+      country,
+      cover,
+      banner_image: banner,
+      detail_path: detailPath,
+      language: 'Original',
+      vj_name: null,
+      duration: typeof s.duration === 'number' && Number.isFinite(s.duration) && s.duration > 0 ? Math.round(s.duration) : null,
+      catalog: 'original',
+    };
+  }
+
+  function cleanAxisList(rawItems: RawAxisSubject[], countryFilter: string | null): Array<MappedMediaItem & { catalog: 'original' }> {
+    const filterLower = countryFilter && countryFilter !== 'ALL' ? countryFilter.toLowerCase() : null;
+    return rawItems
+      .filter((s) => {
+        if (!isAxisPlayable(s)) return false;
+        if (filterLower) {
+          return String(s.country ?? s.countryName ?? '').trim().toLowerCase() === filterLower;
+        }
+        return !isAxisNigerian(s);
+      })
+      .map(mapAxisSubject)
+      .filter((item): item is MappedMediaItem & { catalog: 'original' } => item !== null);
+  }
+
+  function isAllowedSubtitleUrl(rawUrl: string): boolean {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return false;
+      return /^([a-z0-9-]+\.)*(yocinema\.dpdns\.org|jeliostarrdev\.qzz\.io)$/i.test(parsed.hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  app.get('/api/original/filters', async (_req, res) => {
+    try {
+      const data = await axisJson<{
+        genres?: string[];
+        countries?: string[];
+        years?: string[];
+        sortOptions?: string[];
+      }>('/api/browse?filters=true', AXIS_TTL.FILTERS);
+      res.json({
+        genres: Array.isArray(data?.genres) ? data.genres : [],
+        countries: Array.isArray(data?.countries) ? data.countries : [],
+        years: Array.isArray(data?.years) ? data.years : [],
+        sortOptions: Array.isArray(data?.sortOptions) ? data.sortOptions : ['Hottest', 'Latest', 'ForYou', 'Rating'],
+      });
+    } catch (err) {
+      const { status, message } = normalizeErrorStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.get('/api/original/trending', async (req, res) => {
+    const limit = Math.max(1, parsePositiveInt(req.query.limit, 24, 50));
+    try {
+      const data = await axisJson<{ items?: RawAxisSubject[]; results?: RawAxisSubject[] }>(
+        `/api/trending?limit=${limit}`,
+        AXIS_TTL.LIST
+      );
+      const rawList = Array.isArray(data?.items) ? data.items : Array.isArray(data?.results) ? data.results : [];
+      const items = cleanAxisList(rawList, null);
+      res.json({ count: items.length, items });
+    } catch (err) {
+      const { status, message } = normalizeErrorStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.get('/api/original/browse', async (req, res) => {
+    const page = Math.max(1, parsePositiveInt(req.query.page, 1, 200));
+    const limit = Math.max(1, parsePositiveInt(req.query.limit, 24, 50));
+    const rawType = String(req.query.type || 'all').toLowerCase();
+    const typeParam = rawType === 'movie' || rawType === 'tv' || rawType === 'animation' ? rawType : '';
+    const genre = typeof req.query.genre === 'string' && req.query.genre !== 'ALL' ? req.query.genre.trim() : '';
+    const country = typeof req.query.country === 'string' && req.query.country !== 'ALL' ? req.query.country.trim() : '';
+    const year = typeof req.query.year === 'string' && req.query.year !== 'ALL' ? req.query.year.trim() : '';
+    const sortRaw = String(req.query.sort || 'Hottest');
+    const sort = ['Latest', 'Hottest', 'ForYou', 'Rating'].includes(sortRaw) ? sortRaw : 'Hottest';
+
+    const params = new URLSearchParams({
+      sort,
+      page: String(page),
+      limit: String(limit),
+    });
+    if (typeParam) params.set('type', typeParam);
+    if (genre) params.set('genre', genre);
+    if (country) params.set('country', country);
+    if (year) params.set('year', year);
+
+    try {
+      const data = await axisJson<{ results?: RawAxisSubject[]; items?: RawAxisSubject[]; count?: number }>(
+        `/api/browse?${params.toString()}`,
+        AXIS_TTL.LIST
+      );
+      const rawList = Array.isArray(data?.results) ? data.results : Array.isArray(data?.items) ? data.items : [];
+      const items = cleanAxisList(rawList, country || null);
+      res.json({
+        page,
+        limit,
+        hasMore: rawList.length >= limit,
+        items,
+      });
+    } catch (err) {
+      const { status, message } = normalizeErrorStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.get('/api/original/search', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q) {
+      res.status(400).json({ error: 'Query parameter q is required.' });
+      return;
+    }
+    const limit = Math.max(1, parsePositiveInt(req.query.limit, 30, 50));
+    const country = typeof req.query.country === 'string' && req.query.country !== 'ALL' ? req.query.country.trim() : null;
+    try {
+      const data = await axisJson<{ results?: RawAxisSubject[]; items?: RawAxisSubject[]; total?: number }>(
+        `/api/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+        AXIS_TTL.LIST
+      );
+      const rawList = Array.isArray(data?.results) ? data.results : Array.isArray(data?.items) ? data.items : [];
+      const results = cleanAxisList(rawList, country);
+      res.json({ query: q, count: results.length, total: data?.total ?? results.length, results });
+    } catch (err) {
+      const { status, message } = normalizeErrorStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.get('/api/original/search/suggest', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) {
+      res.json({ suggestions: [] });
+      return;
+    }
+    try {
+      const data = await axisJson<{ suggestions?: Array<{ word?: string; type?: string }> }>(
+        `/api/search?q=${encodeURIComponent(q)}&mode=suggest&limit=10`,
+        AXIS_TTL.LIST
+      );
+      const suggestions = (Array.isArray(data?.suggestions) ? data.suggestions : [])
+        .filter((s) => typeof s?.word === 'string' && s.word.trim())
+        .map((s) => ({
+          title: String(s.word).trim(),
+          slug: null,
+          subject_id: '',
+          type: String(s.type || '').toLowerCase() === 'tv' ? 'Series' : 'Movie',
+        }));
+      res.json({ suggestions });
+    } catch {
+      res.json({ suggestions: [] });
+    }
+  });
+
+  app.get('/api/original/details/:detailPath', async (req, res) => {
+    const detailPath = req.params.detailPath.trim();
+    if (!SAFE_DETAIL_PATH_REGEX.test(detailPath)) {
+      res.status(400).json({ error: 'Invalid detailPath.' });
+      return;
+    }
+    try {
+      const d = await axisJson<{
+        detailPath?: string;
+        subjectId?: string | number;
+        type?: string;
+        title?: string;
+        description?: string;
+        genre?: string;
+        releaseDate?: string;
+        duration?: number;
+        imdbRatingValue?: string | number;
+        imdbRating?: string | number;
+        countryName?: string;
+        country?: string;
+        cover?: string;
+        dubs?: Array<{ lanName?: string; lanCode?: string; type?: number; detailPath?: string }>;
+      }>(`/api/details/${encodeURIComponent(detailPath)}`, AXIS_TTL.DETAILS);
+
+      const isSeries = String(d?.type || '').toLowerCase() === 'tv' || String(d?.type || '').toLowerCase() === 'series';
+      const dubs = (Array.isArray(d?.dubs) ? d.dubs : [])
+        .filter((dub) => dub && dub.type === 0 && typeof dub.detailPath === 'string' && dub.detailPath.trim())
+        .map((dub) => ({
+          subject_id: String(dub.detailPath).trim(),
+          lang_name: String(dub.lanName || dub.lanCode || 'Audio').trim(),
+          language: typeof dub.lanCode === 'string' ? dub.lanCode : null,
+        }));
+      const ratingNum = Number(d?.imdbRatingValue ?? d?.imdbRating);
+
+      res.json({
+        subject_id: String(d?.detailPath || detailPath),
+        title: String(d?.title || 'Untitled').trim(),
+        subject_type: isSeries ? 2 : 1,
+        type: isSeries ? 'Series' : 'Movie',
+        description: typeof d?.description === 'string' && d.description.trim() ? d.description.trim() : null,
+        release_date: typeof d?.releaseDate === 'string' ? d.releaseDate : null,
+        duration: typeof d?.duration === 'number' && d.duration > 0 ? Math.round(d.duration) : null,
+        imdb_rating: Number.isFinite(ratingNum) && ratingNum > 0 ? ratingNum.toFixed(1) : null,
+        genre: typeof d?.genre === 'string' && d.genre.trim() ? d.genre.trim() : null,
+        country: String(d?.countryName ?? d?.country ?? '').trim() || null,
+        language: 'Original',
+        vj_name: null,
+        cover: typeof d?.cover === 'string' && d.cover.startsWith('https://') ? d.cover : null,
+        detail_path: String(d?.detailPath || detailPath),
+        dubs,
+      });
+    } catch (err) {
+      const { status, message } = normalizeErrorStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.get('/api/original/seasons/:detailPath', async (req, res) => {
+    const detailPath = req.params.detailPath.trim();
+    if (!SAFE_DETAIL_PATH_REGEX.test(detailPath)) {
+      res.status(400).json({ error: 'Invalid detailPath.' });
+      return;
+    }
+    try {
+      const data = await axisJson<{
+        seasons?: Array<{ season?: number; maxEp?: number; availableResolutions?: number[] }>;
+      }>(`/api/seasons/${encodeURIComponent(detailPath)}`, AXIS_TTL.SEASONS);
+      const seasons = (Array.isArray(data?.seasons) ? data.seasons : [])
+        .filter((s) => Number(s?.season) >= 1 && Number(s?.maxEp) >= 1)
+        .map((s) => ({
+          season: Number(s.season),
+          episode_count: Number(s.maxEp),
+          resolutions: Array.isArray(s.availableResolutions) ? s.availableResolutions : [],
+        }));
+      res.json({ subject_id: detailPath, seasons });
+    } catch {
+      res.json({ subject_id: detailPath, seasons: [] });
+    }
+  });
+
+  app.get('/api/original/stream/:detailPath', async (req, res) => {
+    const detailPath = req.params.detailPath.trim();
+    if (!SAFE_DETAIL_PATH_REGEX.test(detailPath)) {
+      res.status(400).json({ error: 'Invalid detailPath.' });
+      return;
+    }
+    const isTv = req.query.type === 'tv' || req.query.type === 'series';
+    const se = Math.max(1, parsePositiveInt(req.query.season, 1, 100));
+    const ep = Math.max(1, parsePositiveInt(req.query.episode, 1, 2000));
+    const apiPath = isTv
+      ? `/api/tv/${encodeURIComponent(detailPath)}?season=${se}&episode=${ep}`
+      : `/api/movie/${encodeURIComponent(detailPath)}`;
+
+    try {
+      const data = await axisJson<{
+        qualities?: Array<{
+          resolution?: number;
+          size_mb?: number;
+          duration_sec?: number;
+          codec?: string;
+          vipLocked?: boolean;
+          url?: string;
+          downloadUrl?: string;
+        }>;
+        best_free?: {
+          resolution?: number;
+          size_mb?: number;
+          duration_sec?: number;
+          codec?: string;
+          vipLocked?: boolean;
+          url?: string;
+          downloadUrl?: string;
+        } | null;
+      }>(apiPath, AXIS_TTL.STREAM);
+
+      const rawQualities = Array.isArray(data?.qualities) ? data.qualities : [];
+      let freeQualities = rawQualities
+        .filter((q) => q && q.vipLocked !== true && typeof q.url === 'string' && q.url.startsWith('https://'))
+        .sort((a, b) => (Number(b.resolution) || 0) - (Number(a.resolution) || 0));
+
+      if (freeQualities.length === 0 && data?.best_free && data.best_free.vipLocked !== true && data.best_free.url?.startsWith('https://')) {
+        freeQualities = [data.best_free];
+      }
+
+      const streams = freeQualities.map((q) => {
+        const resVal = Number(q.resolution) || 0;
+        const label = resVal > 0 ? `${resVal}p` : 'HD';
+        return {
+          source: 'axis',
+          format: 'MP4',
+          quality: label,
+          quality_value: resVal,
+          resolution_tag: label,
+          url: q.url as string,
+          download_url: typeof q.downloadUrl === 'string' && q.downloadUrl.startsWith('https://') ? q.downloadUrl : null,
+          size_mb: Number(q.size_mb) || 0,
+          codec: typeof q.codec === 'string' ? q.codec : null,
+          duration_sec: typeof q.duration_sec === 'number' ? q.duration_sec : null,
+          is_stub: false,
+        };
+      });
+
+      res.json({
+        subject_id: detailPath,
+        season: isTv ? se : 0,
+        episode: isTv ? ep : 0,
+        count: streams.length,
+        streams,
+        message: streams.length === 0 ? 'No playable free source available for this title.' : undefined,
+      });
+    } catch (err) {
+      const { status, message } = normalizeErrorStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.get('/api/original/captions/:detailPath', async (req, res) => {
+    const detailPath = req.params.detailPath.trim();
+    if (!SAFE_DETAIL_PATH_REGEX.test(detailPath)) {
+      res.status(400).json({ error: 'Invalid detailPath.' });
+      return;
+    }
+    const se = parsePositiveInt(req.query.season, 0, 100);
+    const ep = parsePositiveInt(req.query.episode, 0, 2000);
+    const qs = se >= 1 && ep >= 1 ? `?season=${se}&episode=${ep}` : '';
+    try {
+      const data = await axisJson<{
+        captions?: Array<{ id?: string; lan?: string; lanName?: string; url?: string; size?: number }>;
+      }>(`/api/captions/${encodeURIComponent(detailPath)}${qs}`, AXIS_TTL.CAPTIONS);
+      const captions = (Array.isArray(data?.captions) ? data.captions : [])
+        .filter((c) => typeof c?.url === 'string' && isAllowedSubtitleUrl(c.url))
+        .map((c, idx) => {
+          const code = String(c.lan || c.lanName || 'und').trim();
+          const language = String(c.lanName || c.lan || 'Subtitle').trim();
+          return {
+            id: String(c.id || `${code}-${idx}`),
+            language,
+            code,
+            url: `/api/original/caption-proxy?url=${encodeURIComponent(c.url as string)}`,
+            size: typeof c.size === 'number' ? c.size : null,
+          };
+        });
+      res.json({
+        subject_id: detailPath,
+        season: se,
+        episode: ep,
+        count: captions.length,
+        captions,
+      });
+    } catch {
+      res.json({ subject_id: detailPath, season: se, episode: ep, count: 0, captions: [] });
+    }
+  });
+
+  app.get('/api/original/caption-proxy', async (req, res) => {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl || !isAllowedSubtitleUrl(rawUrl)) {
+      res.status(400).json({ error: 'Invalid subtitle URL.' });
+      return;
+    }
+    try {
+      const upstream = await fetch(rawUrl);
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
+        return;
+      }
+      const srt = await upstream.text();
+      const vtt = srt.trimStart().startsWith('WEBVTT')
+        ? srt
+        : `WEBVTT\n\n${srt.replace(/\r+/g, '').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`;
+      res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=1800');
+      res.send(vtt);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
   app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (res.headersSent) return;
     const message = err instanceof Error ? err.message : 'Internal server error';
