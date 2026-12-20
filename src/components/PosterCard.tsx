@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bookmark, BookmarkCheck, Check, Play } from 'lucide-react';
 import type { MediaItem } from '../types/media';
 import { isSafeHttpsUrl } from '../services/catalog';
+import { prefetchStreamForItem } from '../services/streamPrefetch';
 
 interface PosterCardProps {
   item: MediaItem;
@@ -23,8 +24,26 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   onToggleSave,
 }) => {
   const [imgError, setImgError] = useState(false);
+  const prefetchTimerRef = useRef<number | null>(null);
   const coverUrl = isSafeHttpsUrl(item.cover);
   const showImage = Boolean(coverUrl && !imgError);
+
+  const schedulePrefetch = useCallback(() => {
+    if (prefetchTimerRef.current !== null) return;
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null;
+      prefetchStreamForItem(item);
+    }, 160);
+  }, [item]);
+
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelPrefetch, [cancelPrefetch]);
 
   const metaParts: string[] = [];
   if (subtitleLabel) {
@@ -44,13 +63,19 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   }
 
   return (
-    <div className="group relative flex w-full flex-col text-left">
+    <div
+      className="group relative flex w-full flex-col text-left"
+      onMouseEnter={schedulePrefetch}
+      onMouseLeave={cancelPrefetch}
+    >
       <button
         type="button"
+        onFocus={schedulePrefetch}
+        onBlur={cancelPrefetch}
         onClick={() => onSelect(item)}
         className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/80 rounded-lg"
       >
-        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[#12141A] ring-1 ring-white/10 transition-colors duration-200 group-hover:ring-white/25">
+        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[#12141A]">
           {showImage ? (
             <img
               src={coverUrl!}
@@ -79,9 +104,12 @@ export const PosterCard: React.FC<PosterCardProps> = ({
             </div>
           )}
 
-          <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors duration-200 group-hover:bg-black/45">
-            <span className="flex h-11 w-11 scale-90 items-center justify-center rounded-full bg-white/95 text-[#08090B] opacity-0 shadow-lg transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
-              <Play className="ml-0.5 h-5 w-5 fill-current" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
+
+          <div className="absolute inset-x-2.5 bottom-2.5 z-10">
+            <span className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#08090B] shadow-md transition-colors group-hover:bg-amber-400">
+              <Play className="h-3.5 w-3.5 fill-current" />
+              Watch Now
             </span>
           </div>
 
@@ -95,7 +123,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
           )}
 
           {typeof progressPercent === 'number' && progressPercent > 0 && (
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+            <div className="absolute inset-x-0 bottom-0 z-20 h-1 bg-white/20">
               <div
                 className="h-full bg-amber-500 transition-all"
                 style={{ width: `${Math.min(100, Math.max(2, progressPercent))}%` }}

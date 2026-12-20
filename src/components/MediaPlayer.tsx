@@ -122,6 +122,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
 
   // Custom cinema player state
   const [isPlaying, setIsPlaying] = useState(false);
+  const [videoLoading, setVideoLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
@@ -151,6 +152,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   const lastSavedAtRef = useRef<number>(0);
   const resumedForKeyRef = useRef<string>('');
   const markedCompleteForKeyRef = useRef<string>('');
+  const autoPlayedUrlRef = useRef<string>('');
 
   const effectiveSeason = isLikelySeries ? Math.max(1, season) : 0;
   const effectiveEpisode = isLikelySeries ? Math.max(1, episode) : 0;
@@ -164,6 +166,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
     setResumedBanner(null);
     resumedForKeyRef.current = '';
     markedCompleteForKeyRef.current = '';
+    autoPlayedUrlRef.current = '';
   }, [initialItem.subject_id, initialItem.detail_path, initialItem.subject_type, initialSeason, initialEpisode]);
 
   const copyText = useCallback(async (text: string, key: string) => {
@@ -394,10 +397,72 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   );
 
   const safeVideoUrl = activeStream ? isSafeHttpsUrl(activeStream.url) : null;
+  const isHlsStream = Boolean(
+    safeVideoUrl &&
+      (/\.m3u8(\?|$)/i.test(safeVideoUrl) || activeStream?.format?.toUpperCase() === 'HLS')
+  );
   const subtitleTrackUrl = useMemo(() => {
     if (selectedCaptionUrl === 'off') return null;
     return isSafeHttpsUrl(selectedCaptionUrl);
   }, [selectedCaptionUrl]);
+
+  useEffect(() => {
+    setVideoLoading(Boolean(safeVideoUrl));
+  }, [safeVideoUrl]);
+
+  // Attach hls.js lazily only when playing an HLS (.m3u8) manifest
+  useEffect(() => {
+    if (!isHlsStream || !safeVideoUrl) return;
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+
+    let destroyed = false;
+    let hlsInstance: { destroy: () => void } | null = null;
+
+    void import('hls.js')
+      .then(({ default: Hls }) => {
+        if (destroyed) return;
+        if (Hls.isSupported()) {
+          const hls = new Hls({
+            startLevel: -1,
+            enableWorker: true,
+            maxBufferLength: 30,
+          });
+          hlsInstance = hls;
+          hls.loadSource(safeVideoUrl);
+          hls.attachMedia(videoEl);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            if (autoPlayedUrlRef.current !== safeVideoUrl) {
+              autoPlayedUrlRef.current = safeVideoUrl;
+              void videoEl.play().catch(() => {});
+            }
+          });
+          hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (!data.fatal) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              hls.startLoad();
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              hls.recoverMediaError();
+            } else {
+              setVideoPlaybackError('This HLS stream could not be played.');
+              hls.destroy();
+            }
+          });
+        } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+          videoEl.src = safeVideoUrl;
+        } else {
+          setVideoPlaybackError('HLS playback is not supported in this browser.');
+        }
+      })
+      .catch(() => {
+        if (!destroyed) setVideoPlaybackError('Failed to load HLS playback engine.');
+      });
+
+    return () => {
+      destroyed = true;
+      if (hlsInstance) hlsInstance.destroy();
+    };
+  }, [isHlsStream, safeVideoUrl]);
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -691,8 +756,8 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   }, [ambientGlow, isPlaying, isFullscreen, videoPlaybackError, safeVideoUrl, drawAmbientFrame]);
 
   return (
-    <div className="mx-auto max-w-[1360px] overflow-x-clip px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-      <div className="relative z-10 mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full overflow-x-clip pb-16 pt-4">
+      <div className="relative z-10 mb-3 flex w-full flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={() => {
@@ -751,32 +816,14 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             <Sparkles className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Ambient</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => copyText(activeSubjectId, 'subjectId')}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#101319] px-2.5 py-1.5 font-mono text-[11px] text-zinc-400 transition-colors hover:border-white/25 hover:text-white"
-          >
-            {copiedKey === 'subjectId' ? (
-              <>
-                <Check className="h-3 w-3 text-emerald-400" />
-                Copied ID
-              </>
-            ) : (
-              <>
-                <Copy className="h-3 w-3" />
-                {activeSubjectId}
-              </>
-            )}
-          </button>
         </div>
       </div>
 
-      {/* Custom Dark Cinema Video Stage with Dynamic Ambient Glow */}
-      <div className="relative">
+      {/* Full-Width Edge-to-Edge Cinema Video Stage with Dynamic Ambient Glow */}
+      <div className="relative w-full">
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute -inset-x-4 -inset-y-5 z-0 overflow-visible rounded-[2rem] transition-opacity duration-700 sm:-inset-x-10 sm:-inset-y-8 ${
+          className={`pointer-events-none absolute inset-x-0 -inset-y-6 z-0 overflow-visible transition-opacity duration-700 ${
             ambientGlow && !isFullscreen ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -784,7 +831,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             <img
               src={displayCover}
               alt=""
-              className={`absolute inset-0 h-full w-full scale-105 rounded-[2rem] object-cover blur-[64px] saturate-[1.8] brightness-110 transition-opacity duration-700 sm:blur-[88px] ${
+              className={`absolute inset-0 h-full w-full scale-105 object-cover blur-[64px] saturate-[1.8] brightness-110 transition-opacity duration-700 sm:blur-[88px] ${
                 ambientUsesVideo && !videoPlaybackError ? 'opacity-0' : 'opacity-45'
               }`}
             />
@@ -793,12 +840,12 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             ref={ambientCanvasRef}
             width={48}
             height={27}
-            className={`h-full w-full scale-105 rounded-[2rem] blur-[56px] saturate-[1.85] brightness-125 transition-opacity duration-700 sm:blur-[84px] ${
+            className={`h-full w-full scale-105 blur-[56px] saturate-[1.85] brightness-125 transition-opacity duration-700 sm:blur-[84px] ${
               ambientUsesVideo && !videoPlaybackError ? 'opacity-60' : 'opacity-0'
             }`}
           />
           {!displayCover && !ambientUsesVideo && (
-            <div className="absolute inset-4 rounded-[2rem] bg-amber-500/20 blur-[80px]" />
+            <div className="absolute inset-4 bg-amber-500/20 blur-[80px]" />
           )}
         </div>
 
@@ -806,9 +853,13 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
           ref={stageRef}
           onMouseMove={revealControls}
           onMouseLeave={() => isPlaying && setControlsVisible(false)}
-          className="group relative z-10 overflow-hidden rounded-xl bg-black ring-1 ring-white/10"
+          className="group relative z-10 w-full overflow-hidden bg-black"
         >
-          <div className="relative aspect-video w-full bg-black">
+          <div
+            className={`relative w-full bg-black ${
+              isFullscreen ? 'h-screen' : 'aspect-video max-h-[82vh]'
+            }`}
+          >
             {loadingStreams ? (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#0C0E13] text-zinc-400">
                 <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
@@ -844,19 +895,33 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                 <video
                   key={safeVideoUrl}
                   ref={videoRef}
-                  src={safeVideoUrl}
+                  src={isHlsStream ? undefined : safeVideoUrl}
                   poster={displayCover ?? undefined}
                   playsInline
-                  preload="metadata"
+                  autoPlay
+                  preload="auto"
                   onClick={togglePlay}
                   onDoubleClick={() => void toggleFullscreen()}
                   onPlay={() => {
                     setIsPlaying(true);
                     setNextCountdown(null);
                   }}
+                  onPlaying={() => {
+                    setVideoLoading(false);
+                    setIsPlaying(true);
+                  }}
                   onPause={() => {
                     setIsPlaying(false);
                     persistProgressNow();
+                  }}
+                  onLoadStart={() => {
+                    setVideoLoading(true);
+                  }}
+                  onWaiting={() => {
+                    setVideoLoading(true);
+                  }}
+                  onSeeking={() => {
+                    setVideoLoading(true);
                   }}
                   onLoadedMetadata={(e) => {
                     const el = e.currentTarget;
@@ -883,11 +948,26 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                         window.setTimeout(() => setResumedBanner(null), 6500);
                       }
                     }
+
+                    if (autoPlayedUrlRef.current !== safeVideoUrl) {
+                      autoPlayedUrlRef.current = safeVideoUrl;
+                      void el.play().catch(() => {
+                        // Browser blocked unmuted autoplay; user can click play manually
+                      });
+                    }
+                  }}
+                  onCanPlay={(e) => {
+                    setVideoLoading(false);
+                    if (autoPlayedUrlRef.current !== safeVideoUrl) {
+                      autoPlayedUrlRef.current = safeVideoUrl;
+                      void e.currentTarget.play().catch(() => {});
+                    }
                   }}
                   onLoadedData={() => {
                     if (ambientGlow) drawAmbientFrame(false);
                   }}
                   onSeeked={() => {
+                    setVideoLoading(false);
                     if (ambientGlow) drawAmbientFrame(false);
                   }}
                   onTimeUpdate={(e) => {
@@ -951,9 +1031,12 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                     }
                   }}
                   onError={() => {
+                    setVideoLoading(false);
                     setVideoPlaybackError('Unable to play this media stream.');
                   }}
-                  className="h-full w-full cursor-pointer bg-black object-contain"
+                  className={`h-full w-full cursor-pointer bg-black ${
+                    isFullscreen ? 'object-contain' : 'object-cover'
+                  }`}
                 >
                   {subtitleTrackUrl && (
                     <track
@@ -979,7 +1062,16 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                   </div>
                 )}
 
-                {!isPlaying && nextCountdown === null && !videoPlaybackError && (
+                {videoLoading && !videoPlaybackError && (
+                  <div
+                    aria-label="Loading video"
+                    className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/30"
+                  >
+                    <Loader2 className="h-10 w-10 animate-spin text-amber-400" />
+                  </div>
+                )}
+
+                {!isPlaying && !videoLoading && nextCountdown === null && !videoPlaybackError && (
                   <button
                     type="button"
                     onClick={togglePlay}
@@ -1186,8 +1278,9 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
         </div>
       </div>
 
+      <div className="relative z-10 w-full px-4 sm:px-6 lg:px-8">
       {/* Controls Bar */}
-      <div className="relative z-10 mt-4 grid gap-3 rounded-xl bg-[#0F1116] p-4 ring-1 ring-white/10 lg:grid-cols-[1fr_auto] lg:items-center">
+      <div className="relative z-10 mt-4 grid gap-3 rounded-xl bg-[#0F1116] p-4 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="font-medium text-zinc-300">Quality</span>
@@ -1316,7 +1409,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
         </div>
 
         {realSeasons.length > 0 && (
-          <aside className="rounded-xl bg-[#0F1116] p-4 ring-1 ring-white/10">
+          <aside className="rounded-xl bg-[#0F1116] p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
                 <h2 className="font-display text-sm font-semibold text-white">Episodes</h2>
@@ -1434,6 +1527,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             </div>
           </aside>
         )}
+      </div>
       </div>
     </div>
   );

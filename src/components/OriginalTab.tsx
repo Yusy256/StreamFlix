@@ -353,7 +353,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
   const renderHeroSection = () => {
     if (dashLoading && slides.length === 0) {
       return (
-        <section className="relative mb-8 h-[360px] w-full animate-pulse overflow-hidden rounded-2xl border border-white/[0.06] bg-[#101319] sm:h-[420px] lg:h-[450px]">
+        <section className="relative h-[380px] w-full animate-pulse overflow-hidden bg-[#101319] sm:h-[440px] lg:h-[500px]">
           <div className="flex h-full flex-col justify-end p-6 sm:p-10">
             <div className="h-3 w-32 rounded bg-white/10" />
             <div className="mt-3 h-10 w-2/3 max-w-md rounded bg-white/10" />
@@ -396,7 +396,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
         onBlur={() => setIsHovered(false)}
-        className="group relative mb-8 h-[360px] w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0D1016] sm:h-[420px] lg:h-[450px]"
+        className="group relative h-[380px] w-full overflow-hidden bg-[#0D1016] sm:h-[440px] lg:h-[500px]"
       >
         {slides.map((slide, idx) => {
           const isActive = idx === activeSlide;
@@ -420,22 +420,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                     aria-hidden="true"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    className="h-full w-full scale-110 object-cover opacity-35 blur-2xl"
-                  />
-                  <img
-                    src={coverUrl!}
-                    alt={slide.title}
-                    referrerPolicy="no-referrer"
-                    loading={isActive ? 'eager' : 'lazy'}
-                    decoding="async"
-                    onError={() =>
-                      setFailedHeroIds((prev) => {
-                        const next = new Set(prev);
-                        next.add(slideKey);
-                        return next;
-                      })
-                    }
-                    className="absolute bottom-6 right-8 hidden aspect-[3/4] h-[82%] rounded-xl object-cover shadow-2xl ring-1 ring-white/15 md:block"
+                    className="h-full w-full scale-110 object-cover object-center opacity-40 blur-2xl"
                   />
                 </div>
               ) : (
@@ -492,8 +477,8 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
             )}
           </div>
 
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-xl lg:max-w-lg">
+          <div className="my-4 flex min-h-0 flex-1 items-center justify-between gap-8">
+            <div className="max-w-xl lg:max-w-2xl">
               <h2 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
                 {currentHero.title}
               </h2>
@@ -537,6 +522,33 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               </div>
             </div>
 
+            {(() => {
+              const activeCover = isSafeHttpsUrl(currentHero.cover);
+              const activeKey = currentHero.detail_path || currentHero.subject_id;
+              if (!activeCover || failedHeroIds.has(activeKey)) return null;
+              return (
+                <div className="hidden h-full max-h-[340px] shrink-0 items-center justify-end md:flex">
+                  <img
+                    key={`orig-hero-poster-${activeKey}`}
+                    src={activeCover}
+                    alt={currentHero.title}
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    onError={() =>
+                      setFailedHeroIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(activeKey);
+                        return next;
+                      })
+                    }
+                    className="h-full w-auto max-w-[240px] rounded-xl object-contain object-center shadow-2xl"
+                  />
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="flex items-center justify-end">
             {slides.length > 1 && (
               <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Featured slides">
                 {slides.map((slide, idx) => {
@@ -622,56 +634,39 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
     </section>
   );
 
+  const browseTitle =
+    viewMode === 'movie'
+      ? 'Movies'
+      : viewMode === 'tv'
+      ? 'TV Series'
+      : viewMode === 'animation'
+      ? 'Anime'
+      : 'All Non-Translated';
+
   return (
-    <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-      {/* Header & View Switcher */}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Non-Translated</h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Original-language movies, TV series, and anime with subtitles.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-[#101319] p-1">
-          {VIEW_TABS.map((t) => {
-            const active = viewMode === t.key && !searchQuery;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => {
-                  setSearchQuery(null);
-                  setSearchResults([]);
-                  if (t.key === 'tv' && (sort === 'Hottest' || sort === 'Latest')) {
-                    setSort('ForYou');
-                  }
-                  setViewMode(t.key);
-                }}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-amber-500 font-semibold text-[#08090B]'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Hero Spotlight (Dashboard view only) */}
+    <div className="w-full pb-16">
+      {/* Hero Spotlight opens straight below the header, matching HomeDashboard */}
       {viewMode === 'dashboard' && !searchQuery && renderHeroSection()}
 
+      <div className="w-full px-4 pt-6 sm:px-6 lg:px-8">
+      {/* Clean Browse View Header (hidden on dashboard so hero leads directly) */}
+      {(viewMode !== 'dashboard' || searchQuery) && (
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            {searchQuery ? 'Non-Translated Search' : browseTitle}
+          </h1>
+          <span className="text-xs text-zinc-500">Original audio with subtitles</span>
+        </div>
+      )}
+
       {/* Search bar with autocomplete */}
-      <div ref={searchWrapRef} className={viewMode === 'dashboard' && !searchQuery ? 'relative mb-10' : 'relative mb-5'}>
+      <div ref={searchWrapRef} className={viewMode === 'dashboard' && !searchQuery ? 'relative mb-6' : 'relative mb-4'}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void executeSearch(searchInput);
           }}
-          className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#101319] px-3.5 py-2.5 focus-within:border-amber-500/70"
+          className="flex items-center gap-2 rounded-xl bg-[#101319] px-3.5 py-2.5 focus-within:ring-1 focus-within:ring-amber-500/70"
         >
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
@@ -723,6 +718,35 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
             ))}
           </div>
         )}
+      </div>
+
+      {/* Minimal inline view switcher (no boxes/borders) */}
+      <div className="mb-8 flex flex-wrap items-center gap-6 border-b border-white/[0.06]">
+        {VIEW_TABS.map((t) => {
+          const active = viewMode === t.key && !searchQuery;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => {
+                setSearchQuery(null);
+                setSearchResults([]);
+                if (t.key === 'tv' && (sort === 'Hottest' || sort === 'Latest')) {
+                  setSort('ForYou');
+                }
+                setViewMode(t.key);
+              }}
+              className={`relative pb-3 text-sm font-medium transition-colors ${
+                active ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              {t.label}
+              {active && (
+                <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Active Search Results */}
@@ -948,6 +972,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
           )}
         </>
       )}
+      </div>
     </div>
   );
 };

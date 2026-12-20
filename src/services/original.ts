@@ -6,6 +6,7 @@ import type {
   MediaStreamsResponse,
   MediaSuggestion,
 } from '../types/media';
+import { fetchWithStreamCache, makeOriginalStreamKey } from './streamPrefetch';
 
 export type OriginalTypeFilter = 'all' | 'movie' | 'tv' | 'animation';
 export type OriginalSortOption = 'Hottest' | 'Latest' | 'ForYou' | 'Rating';
@@ -140,8 +141,14 @@ export function getOriginalStreams(
     season: String(season),
     episode: String(episode),
   });
-  return fetchJson<MediaStreamsResponse>(
-    `/api/original/stream/${encodeURIComponent(detailPath)}?${params.toString()}`,
+  const key = makeOriginalStreamKey(detailPath, isSeries, season, episode);
+  return fetchWithStreamCache(
+    key,
+    () =>
+      fetchJson<MediaStreamsResponse>(
+        `/api/original/stream/${encodeURIComponent(detailPath)}?${params.toString()}`,
+        signal
+      ),
     signal
   );
 }

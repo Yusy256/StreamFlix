@@ -597,7 +597,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-[#08090B] text-[#F4F4F5]">
       {/* Sticky 3-Zone Header */}
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#08090B]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-15 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="flex h-15 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => {
@@ -606,7 +606,7 @@ export default function App() {
             }}
             className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-white hover:opacity-85"
           >
-            CineSrc
+            MovieStream
           </button>
 
           <nav className="hidden items-center gap-6 md:flex">
@@ -725,7 +725,7 @@ export default function App() {
             onBack={() => setSelectedItem(null)}
           />
         ) : activeTab === 'movies' ? (
-          <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+          <div className="w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8">
             <div className="mb-4 flex items-baseline justify-between">
               <h1 className="text-2xl font-semibold tracking-tight text-white">Movies</h1>
               <span className="font-mono text-xs tabular-nums text-zinc-500">
@@ -847,7 +847,7 @@ export default function App() {
             )}
           </div>
         ) : activeTab === 'tv-series' ? (
-          <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+          <div className="w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8">
             <div className="mb-4 flex items-baseline justify-between">
               <h1 className="text-2xl font-semibold tracking-tight text-white">TV Series</h1>
               <span className="font-mono text-xs tabular-nums text-zinc-500">
@@ -978,7 +978,7 @@ export default function App() {
             continueSection={renderContinueSection('original')}
           />
         ) : activeTab === 'mylist' ? (
-          <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+          <div className="w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8">
             <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">My List</h1>
             <div className="space-y-10">
               {!user ? (
@@ -1180,8 +1180,8 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-white/[0.06] py-5">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
-          <span>CineSrc</span>
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
+          <span>MovieStream</span>
           <div className="flex items-center gap-4">
             <button
               type="button"

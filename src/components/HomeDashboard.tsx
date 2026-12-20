@@ -191,7 +191,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const renderHeroSection = () => {
     if (loading && slides.length === 0) {
       return (
-        <section className="relative mb-8 h-[360px] w-full animate-pulse overflow-hidden rounded-2xl border border-white/[0.06] bg-[#101319] sm:h-[420px] lg:h-[460px]">
+        <section className="relative h-[380px] w-full animate-pulse overflow-hidden bg-[#101319] sm:h-[440px] lg:h-[500px]">
           <div className="flex h-full flex-col justify-end p-6 sm:p-10">
             <div className="h-3 w-32 rounded bg-white/10" />
             <div className="mt-3 h-10 w-2/3 max-w-md rounded bg-white/10" />
@@ -237,7 +237,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
         onBlur={() => setIsHovered(false)}
-        className="group relative mb-8 h-[360px] w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0D1016] sm:h-[420px] lg:h-[460px]"
+        className="group relative h-[380px] w-full overflow-hidden bg-[#0D1016] sm:h-[440px] lg:h-[500px]"
       >
         {/* Cross-fading Slides */}
         {slides.map((slide, idx) => {
@@ -444,10 +444,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   );
 
   return (
-    <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-      {/* Top Auto-Scrolling Hero Dashboard */}
+    <div className="w-full pb-16">
+      {/* Top Auto-Scrolling Hero Dashboard (Full-Bleed Edge-to-Edge) */}
       {!searchQuery && renderHeroSection()}
 
+      <div className="w-full px-4 pt-6 sm:px-6 lg:px-8">
       {/* Instant Search Bar with Recently Searched Queries */}
       <SearchBar
         value={searchInput}
@@ -575,6 +576,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };

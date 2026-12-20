@@ -11,6 +11,7 @@ import type {
   MediaStreamsResponse,
   MediaSuggestion,
 } from '../types/media';
+import { fetchWithStreamCache, makeTranslatedStreamKey } from './streamPrefetch';
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const maxAttempts = 2;
@@ -183,8 +184,14 @@ export function getCatalogStreams(
     ep: String(episode),
   });
   if (detailPath) params.set('detail_path', detailPath);
-  return fetchJson<MediaStreamsResponse>(
-    `/api/catalog/stream/${encodeURIComponent(subjectId)}?${params.toString()}`,
+  const key = makeTranslatedStreamKey(subjectId, season, episode);
+  return fetchWithStreamCache(
+    key,
+    () =>
+      fetchJson<MediaStreamsResponse>(
+        `/api/catalog/stream/${encodeURIComponent(subjectId)}?${params.toString()}`,
+        signal
+      ),
     signal
   );
 }
