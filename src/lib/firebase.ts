@@ -9,7 +9,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { MovieBoxItem } from '../types/media';
+import type { MediaItem } from '../types/media';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -188,7 +188,7 @@ export async function removeWatchProgress(uid: string, subjectId: string): Promi
   }
 }
 
-export async function addToWatchlist(uid: string, item: MovieBoxItem): Promise<void> {
+export async function addToWatchlist(uid: string, item: MediaItem): Promise<void> {
   if (!isNumericId(item.subject_id)) return;
   const path = `users/${uid}/watchlist/${item.subject_id}`;
   const isSeries = item.subject_type === 2 || item.type === 'Series';

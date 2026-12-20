@@ -25,7 +25,7 @@ import {
   type WatchlistRecord,
   type WatchProgressRecord,
 } from '../lib/firebase';
-import type { MovieBoxItem } from '../types/media';
+import type { MediaItem } from '../types/media';
 
 interface FirebaseContextValue {
   user: User | null;
@@ -38,7 +38,7 @@ interface FirebaseContextValue {
   getProgressFor: (subjectId: string) => WatchProgressRecord | null;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
-  toggleWatchlist: (item: MovieBoxItem) => Promise<void>;
+  toggleWatchlist: (item: MediaItem) => Promise<void>;
   recordProgress: (params: {
     subjectId: string;
     title: string;
@@ -175,7 +175,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const toggleWatchlist = useCallback(
-    async (item: MovieBoxItem) => {
+    async (item: MediaItem) => {
       if (!uid) {
         await signInWithGoogle();
         return;

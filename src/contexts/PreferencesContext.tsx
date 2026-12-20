@@ -36,10 +36,10 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   ambientGlow: true,
 };
 
-const PREFS_STORAGE_KEY = 'moviebox_user_prefs_v1';
-const RECENT_SEARCHES_KEY = 'moviebox_recent_searches_v1';
-const WATCH_HISTORY_KEY = 'moviebox_watch_history_v1';
-const WATCHED_EPISODES_KEY = 'moviebox_watched_episodes_v1';
+const PREFS_STORAGE_KEY = 'cinesrc_user_prefs_v1';
+const RECENT_SEARCHES_KEY = 'cinesrc_recent_searches_v1';
+const WATCH_HISTORY_KEY = 'cinesrc_watch_history_v1';
+const WATCHED_EPISODES_KEY = 'cinesrc_watched_episodes_v1';
 const MAX_RECENT_SEARCHES = 8;
 const MAX_WATCH_HISTORY = 50;
 

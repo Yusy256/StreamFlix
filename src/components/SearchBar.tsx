@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, Search, X } from 'lucide-react';
-import type { MovieBoxItem, MovieBoxSuggestion } from '../types/media';
-import { getMovieBoxSuggestions, isNumericSubjectId } from '../services/moviebox';
+import type { MediaItem, MediaSuggestion } from '../types/media';
+import { getCatalogSuggestions, isNumericSubjectId } from '../services/catalog';
 
 interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (query: string) => void;
   onClear: () => void;
-  onOpenDirect?: (item: MovieBoxItem) => void;
+  onOpenDirect?: (item: MediaItem) => void;
   recentSearches: string[];
   onRemoveRecent: (query: string) => void;
   onClearRecents: () => void;
@@ -26,11 +26,11 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   recentSearches,
   onRemoveRecent,
   onClearRecents,
-  placeholder = 'Search any movie, TV series, or paste a MovieBox ID...',
+  placeholder = 'Search TV series by title or ID...',
   className = '',
   filterType,
 }) => {
-  const [suggestions, setSuggestions] = useState<MovieBoxSuggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<MediaSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
@@ -42,13 +42,13 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      getMovieBoxSuggestions(trimmed, controller.signal)
+      getCatalogSuggestions(trimmed, controller.signal)
         .then((list) => {
           if (controller.signal.aborted) return;
           const filtered = filterType
             ? list.filter((s) => !s.type || s.type === filterType)
             : list;
-          setSuggestions((filtered.length > 0 ? filtered : list).slice(0, 7));
+          setSuggestions(filtered.slice(0, 7));
         })
         .catch(() => {
           if (!controller.signal.aborted) setSuggestions([]);

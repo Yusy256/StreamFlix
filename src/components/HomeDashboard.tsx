@@ -10,28 +10,29 @@ import {
   Play,
   RotateCw,
 } from 'lucide-react';
-import type { MovieBoxItem } from '../types/media';
-import { isSafeHttpsUrl } from '../services/moviebox';
+import type { MediaItem } from '../types/media';
+import { isSafeHttpsUrl } from '../services/catalog';
 import { PosterCard } from './PosterCard';
 import { SearchBar } from './SearchBar';
 
 interface HomeDashboardProps {
-  heroItems: MovieBoxItem[];
-  trendingMovies: MovieBoxItem[];
-  latestMovies: MovieBoxItem[];
-  trendingSeries: MovieBoxItem[];
-  latestSeries: MovieBoxItem[];
+  heroItems: MediaItem[];
+  trendingMovies: MediaItem[];
+  latestMovies: MediaItem[];
+  trendingSeries: MediaItem[];
+  latestSeries: MediaItem[];
   loading: boolean;
   trendingMoviesLoading: boolean;
   latestMoviesLoading: boolean;
   trendingSeriesLoading: boolean;
   latestSeriesLoading: boolean;
   autoScrollEnabled: boolean;
+  isPublicPreview?: boolean;
   error: string | null;
   onRetry: () => void;
-  onPlay: (item: MovieBoxItem) => void;
+  onPlay: (item: MediaItem) => void;
   watchlistIds: Set<string>;
-  onToggleSave: (item: MovieBoxItem) => void;
+  onToggleSave: (item: MediaItem) => void;
   onBrowseMovies: (sort: 'HOTTEST' | 'LATEST') => void;
   onBrowseSeries: (sort: 'HOTTEST' | 'LATEST') => void;
   continueSection: React.ReactNode;
@@ -43,7 +44,7 @@ interface HomeDashboardProps {
   onRemoveRecent: (query: string) => void;
   onClearRecents: () => void;
   searchQuery: string | null;
-  searchResults: MovieBoxItem[];
+  searchResults: MediaItem[];
   searchLoading: boolean;
   searchError: string | null;
   onClearSearch: () => void;
@@ -63,6 +64,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   trendingSeriesLoading,
   latestSeriesLoading,
   autoScrollEnabled,
+  isPublicPreview = false,
   error,
   onRetry,
   onPlay,
@@ -128,7 +130,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     setActiveSlide((prev) => (prev + 1) % slides.length);
   };
 
-  const renderHeroImage = (item: MovieBoxItem, isActive: boolean) => {
+  const renderHeroImage = (item: MediaItem, isActive: boolean) => {
     const bannerUrl = isSafeHttpsUrl(item.banner_image);
     const coverUrl = isSafeHttpsUrl(item.cover);
     const hasBanner = Boolean(bannerUrl) && !failedHeroIds.has(`${item.subject_id}:b`);
@@ -230,7 +232,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
     return (
       <section
-        aria-label="Featured movies carousel"
+        aria-label="Featured TV series carousel"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
@@ -285,7 +287,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={goPrev}
-                  aria-label="Previous featured movie"
+                  aria-label="Previous featured series"
                   className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -293,7 +295,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={goNext}
-                  aria-label="Next featured movie"
+                  aria-label="Next featured series"
                   className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -402,7 +404,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const renderShelf = (
     id: string,
     title: string,
-    items: MovieBoxItem[],
+    items: MediaItem[],
     isLoading: boolean,
     emptyText: string,
     onViewAll: () => void
@@ -456,6 +458,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         recentSearches={recentSearches}
         onRemoveRecent={onRemoveRecent}
         onClearRecents={onClearRecents}
+        placeholder="Search movies and TV series by title or ID..."
         className="mb-10"
       />
 
@@ -505,6 +508,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {/* Cloud-Synced Continue Watching */}
           {continueSection}
 
+          {/* Subtle notice when using unauthenticated public preview feed */}
+          {isPublicPreview && !loading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-2.5 text-xs text-amber-200/90">
+              <span>
+                Showing the YOCINEMA public catalog preview. Add{' '}
+                <code className="font-mono text-amber-300">YOCINEMA_API_KEY</code> in server
+                secrets to unlock the full catalog, episodes, and video streaming.
+              </span>
+            </div>
+          )}
+
           {/* Error Notice */}
           {error &&
             trendingMovies.length === 0 &&
@@ -534,21 +548,21 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           )}
 
           {renderShelf(
-            'latest-movies-heading',
-            'Latest Movies',
-            latestMovies,
-            latestMoviesLoading,
-            'No latest movies available right now.',
-            () => onBrowseMovies('LATEST')
-          )}
-
-          {renderShelf(
             'popular-series-heading',
             'Popular TV Series',
             trendingSeries,
             trendingSeriesLoading,
             'No popular TV series available right now.',
             () => onBrowseSeries('HOTTEST')
+          )}
+
+          {renderShelf(
+            'latest-movies-heading',
+            'Latest Movies',
+            latestMovies,
+            latestMoviesLoading,
+            'No latest movies available right now.',
+            () => onBrowseMovies('LATEST')
           )}
 
           {renderShelf(

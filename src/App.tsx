@@ -8,19 +8,21 @@ import {
 } from 'lucide-react';
 import type {
   CatalogSort,
-  MovieBoxHomeResponse,
-  MovieBoxItem,
+  MediaHomeResponse,
+  MediaItem,
 } from './types/media';
 import {
   formatClockTime,
-  getMovieBoxCatalog,
-  getMovieBoxHome,
+  getCatalogFacets,
+  getCatalogHome,
+  getCatalogMovies,
+  getCatalogSeries,
   isNumericSubjectId,
-  searchMovieBox,
+  searchCatalog,
   type CatalogFilters,
-} from './services/moviebox';
+} from './services/catalog';
 import { PosterCard } from './components/PosterCard';
-import { MovieBoxPlayer } from './components/MovieBoxPlayer';
+import { MediaPlayer } from './components/MediaPlayer';
 import { HomeDashboard } from './components/HomeDashboard';
 import { SearchBar } from './components/SearchBar';
 import { ProfileSettingsModal } from './components/ProfileSettingsModal';
@@ -30,14 +32,13 @@ import { usePreferences } from './contexts/PreferencesContext';
 type TabKey = 'home' | 'movies' | 'tv-series' | 'mylist';
 
 const SORT_OPTIONS: Array<{ value: CatalogSort; label: string }> = [
-  { value: 'RECOMMEND', label: 'Recommended' },
+  { value: 'RECOMMEND', label: 'Featured' },
   { value: 'HOTTEST', label: 'Popular' },
   { value: 'LATEST', label: 'Latest' },
   { value: 'RATING', label: 'Top Rated' },
 ];
 
-const GENRE_OPTIONS = [
-  'ALL',
+const FALLBACK_GENRE_OPTIONS = [
   'Action',
   'Adventure',
   'Animation',
@@ -51,21 +52,6 @@ const GENRE_OPTIONS = [
   'Romance',
   'Sci-Fi',
   'Thriller',
-];
-
-const COUNTRY_OPTIONS = [
-  'ALL',
-  'United States',
-  'United Kingdom',
-  'South Korea',
-  'Japan',
-  'China',
-  'India',
-  'Nigeria',
-  'France',
-  'Spain',
-  'Germany',
-  'Canada',
 ];
 
 const YEAR_OPTIONS = [
@@ -83,24 +69,13 @@ const YEAR_OPTIONS = [
   '2000s',
 ];
 
-const LANGUAGE_OPTIONS = [
-  'ALL',
-  'English',
-  'Korean',
-  'Japanese',
-  'Chinese',
-  'Hindi',
-  'Spanish',
-  'French',
-  'German',
-];
-
 const DEFAULT_FILTERS: Required<CatalogFilters> = {
   sort: 'RECOMMEND',
   genre: 'ALL',
   country: 'ALL',
   year: 'ALL',
   language: 'ALL',
+  vj: 'ALL',
 };
 
 export default function App() {
@@ -132,34 +107,39 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<{
-    item: MovieBoxItem;
+    item: MediaItem;
     season?: number;
     episode?: number;
   } | null>(null);
 
-  // Home Dashboard data: hero banners + Popular/Latest Movies & TV Series only
-  const [homeData, setHomeData] = useState<MovieBoxHomeResponse | null>(null);
+  // Dynamic facets from YOCINEMA API
+  const [genreOptions, setGenreOptions] = useState<string[]>(['ALL', ...FALLBACK_GENRE_OPTIONS]);
+  const [vjOptions, setVjOptions] = useState<string[]>(['ALL']);
+
+  // Home Dashboard data: hero banners + Popular/Latest Movies & TV Series
+  const [homeData, setHomeData] = useState<MediaHomeResponse | null>(null);
   const [homeLoading, setHomeLoading] = useState(true);
   const [homeError, setHomeError] = useState<string | null>(null);
-  const [trendingMovies, setTrendingMovies] = useState<MovieBoxItem[]>([]);
+  const [trendingMovies, setTrendingMovies] = useState<MediaItem[]>([]);
   const [trendingMoviesLoading, setTrendingMoviesLoading] = useState(true);
-  const [latestMovies, setLatestMovies] = useState<MovieBoxItem[]>([]);
+  const [latestMovies, setLatestMovies] = useState<MediaItem[]>([]);
   const [latestMoviesLoading, setLatestMoviesLoading] = useState(true);
-  const [trendingSeries, setTrendingSeries] = useState<MovieBoxItem[]>([]);
+  const [trendingSeries, setTrendingSeries] = useState<MediaItem[]>([]);
   const [trendingSeriesLoading, setTrendingSeriesLoading] = useState(true);
-  const [latestSeries, setLatestSeries] = useState<MovieBoxItem[]>([]);
+  const [latestSeries, setLatestSeries] = useState<MediaItem[]>([]);
   const [latestSeriesLoading, setLatestSeriesLoading] = useState(true);
 
-  // Movies & TV Series filtered catalog state
+  // Movies filtered catalog state
   const [moviesFilters, setMoviesFilters] = useState<Required<CatalogFilters>>(DEFAULT_FILTERS);
-  const [moviesItems, setMoviesItems] = useState<MovieBoxItem[]>([]);
+  const [moviesItems, setMoviesItems] = useState<MediaItem[]>([]);
   const [moviesPage, setMoviesPage] = useState(1);
   const [moviesTotal, setMoviesTotal] = useState(0);
   const [moviesLoading, setMoviesLoading] = useState(false);
   const [moviesError, setMoviesError] = useState<string | null>(null);
 
+  // TV Series filtered catalog state
   const [seriesFilters, setSeriesFilters] = useState<Required<CatalogFilters>>(DEFAULT_FILTERS);
-  const [seriesItems, setSeriesItems] = useState<MovieBoxItem[]>([]);
+  const [seriesItems, setSeriesItems] = useState<MediaItem[]>([]);
   const [seriesPage, setSeriesPage] = useState(1);
   const [seriesTotal, setSeriesTotal] = useState(0);
   const [seriesLoading, setSeriesLoading] = useState(false);
@@ -168,21 +148,21 @@ export default function App() {
   // Home search state
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
-  const [searchResults, setSearchResults] = useState<MovieBoxItem[]>([]);
+  const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   // Movies tab search state
   const [moviesSearchInput, setMoviesSearchInput] = useState('');
   const [moviesSearchQuery, setMoviesSearchQuery] = useState<string | null>(null);
-  const [moviesSearchResults, setMoviesSearchResults] = useState<MovieBoxItem[]>([]);
+  const [moviesSearchResults, setMoviesSearchResults] = useState<MediaItem[]>([]);
   const [moviesSearchLoading, setMoviesSearchLoading] = useState(false);
   const [moviesSearchError, setMoviesSearchError] = useState<string | null>(null);
 
   // TV Series tab search state
   const [seriesSearchInput, setSeriesSearchInput] = useState('');
   const [seriesSearchQuery, setSeriesSearchQuery] = useState<string | null>(null);
-  const [seriesSearchResults, setSeriesSearchResults] = useState<MovieBoxItem[]>([]);
+  const [seriesSearchResults, setSeriesSearchResults] = useState<MediaItem[]>([]);
   const [seriesSearchLoading, setSeriesSearchLoading] = useState(false);
   const [seriesSearchError, setSeriesSearchError] = useState<string | null>(null);
 
@@ -210,13 +190,15 @@ export default function App() {
     setLatestSeriesLoading(true);
     setHomeError(null);
 
-    const [homeRes, tMoviesRes, lMoviesRes, tSeriesRes, lSeriesRes] = await Promise.allSettled([
-      getMovieBoxHome(),
-      getMovieBoxCatalog('movies', 1, { sort: 'HOTTEST' }, 18),
-      getMovieBoxCatalog('movies', 1, { sort: 'LATEST' }, 18),
-      getMovieBoxCatalog('tv-series', 1, { sort: 'HOTTEST' }, 18),
-      getMovieBoxCatalog('tv-series', 1, { sort: 'LATEST' }, 18),
-    ]);
+    const [homeRes, tMoviesRes, lMoviesRes, tSeriesRes, lSeriesRes, facetsRes] =
+      await Promise.allSettled([
+        getCatalogHome(),
+        getCatalogMovies(1, { sort: 'HOTTEST' }, 18),
+        getCatalogMovies(1, { sort: 'LATEST' }, 18),
+        getCatalogSeries(1, { sort: 'HOTTEST' }, 18),
+        getCatalogSeries(1, { sort: 'LATEST' }, 18),
+        getCatalogFacets(),
+      ]);
 
     if (homeRes.status === 'fulfilled') setHomeData(homeRes.value);
     else setHomeData(null);
@@ -234,6 +216,15 @@ export default function App() {
     if (lSeriesRes.status === 'fulfilled') setLatestSeries(lSeriesRes.value.items);
     setLatestSeriesLoading(false);
 
+    if (facetsRes.status === 'fulfilled') {
+      if (facetsRes.value.genres.length > 0) {
+        setGenreOptions(['ALL', ...facetsRes.value.genres]);
+      }
+      if (facetsRes.value.vjs.length > 0) {
+        setVjOptions(['ALL', ...facetsRes.value.vjs]);
+      }
+    }
+
     if (
       homeRes.status === 'rejected' &&
       tMoviesRes.status === 'rejected' &&
@@ -241,7 +232,7 @@ export default function App() {
       tSeriesRes.status === 'rejected' &&
       lSeriesRes.status === 'rejected'
     ) {
-      setHomeError('Unable to load MovieBox dashboard right now. Please try again.');
+      setHomeError('Unable to load catalog right now. Please try again.');
     }
   }, []);
 
@@ -254,7 +245,7 @@ export default function App() {
       setMoviesLoading(true);
       setMoviesError(null);
       try {
-        const data = await getMovieBoxCatalog('movies', page, filters, 24);
+        const data = await getCatalogMovies(page, filters, 24);
         setMoviesPage(data.page);
         setMoviesTotal(data.total);
         setMoviesItems((prev) => {
@@ -276,7 +267,7 @@ export default function App() {
       setSeriesLoading(true);
       setSeriesError(null);
       try {
-        const data = await getMovieBoxCatalog('tv-series', page, filters, 24);
+        const data = await getCatalogSeries(page, filters, 24);
         setSeriesPage(data.page);
         setSeriesTotal(data.total);
         setSeriesItems((prev) => {
@@ -310,8 +301,8 @@ export default function App() {
       item: {
         subject_id: trimmedId,
         title: `Title ${trimmedId}`,
-        type: 'Movie',
-        subject_type: 0,
+        type: 'Series',
+        subject_type: 2,
         release_date: null,
         year: null,
         imdb_rating: null,
@@ -344,7 +335,7 @@ export default function App() {
       setSearchLoading(true);
       setSearchError(null);
       try {
-        const data = await searchMovieBox(trimmed, 1, 20);
+        const data = await searchCatalog(trimmed, 1, 24);
         setSearchResults(data.results);
       } catch (err) {
         setSearchError(err instanceof Error ? err.message : 'Search failed.');
@@ -369,7 +360,7 @@ export default function App() {
       setMoviesSearchLoading(true);
       setMoviesSearchError(null);
       try {
-        const data = await searchMovieBox(trimmed, 1, 20);
+        const data = await searchCatalog(trimmed, 1, 24, undefined, 'movie');
         setMoviesSearchResults(data.results.filter((item) => item.subject_type === 1));
       } catch (err) {
         setMoviesSearchError(err instanceof Error ? err.message : 'Search failed.');
@@ -394,7 +385,7 @@ export default function App() {
       setSeriesSearchLoading(true);
       setSeriesSearchError(null);
       try {
-        const data = await searchMovieBox(trimmed, 1, 20);
+        const data = await searchCatalog(trimmed, 1, 24, undefined, 'series');
         setSeriesSearchResults(data.results.filter((item) => item.subject_type === 2));
       } catch (err) {
         setSeriesSearchError(err instanceof Error ? err.message : 'Search failed.');
@@ -407,7 +398,7 @@ export default function App() {
   );
 
   const openItem = useCallback(
-    (item: MovieBoxItem, season?: number, episode?: number) => {
+    (item: MediaItem, season?: number, episode?: number) => {
       const saved = getProgressFor(item.subject_id);
       const startSe =
         season ?? (item.subject_type === 2 && saved && saved.season > 0 ? saved.season : undefined);
@@ -426,9 +417,9 @@ export default function App() {
   };
 
   const heroItems = useMemo(() => {
-    const out: MovieBoxItem[] = [];
+    const out: MediaItem[] = [];
     const seen = new Set<string>();
-    const pushUnique = (item: MovieBoxItem) => {
+    const pushUnique = (item: MediaItem) => {
       if (!item.subject_id || seen.has(item.subject_id)) return;
       seen.add(item.subject_id);
       out.push(item);
@@ -436,12 +427,16 @@ export default function App() {
     for (const b of homeData?.banners ?? []) {
       if (b.banner_image || b.cover) pushUnique(b);
     }
-    for (const t of trendingMovies) {
+    for (const t of [...trendingMovies, ...trendingSeries]) {
       if (out.length >= 8) break;
       if (t.cover) pushUnique(t);
     }
     return out.slice(0, 8);
-  }, [homeData?.banners, trendingMovies]);
+  }, [homeData?.banners, trendingMovies, trendingSeries]);
+
+  const seriesWatchlist = useMemo(() => watchlist, [watchlist]);
+
+  const seriesWatchHistory = useMemo(() => watchHistory, [watchHistory]);
 
   const activeContinueWatching = useMemo(
     () => watchProgress.filter((p) => !p.completed).slice(0, 12),
@@ -462,9 +457,8 @@ export default function App() {
   const hasActiveFilter = (f: Required<CatalogFilters>) =>
     f.sort !== 'RECOMMEND' ||
     f.genre !== 'ALL' ||
-    f.country !== 'ALL' ||
-    f.year !== 'ALL' ||
-    f.language !== 'ALL';
+    f.vj !== 'ALL' ||
+    f.year !== 'ALL';
 
   const renderFilterBar = (
     filters: Required<CatalogFilters>,
@@ -489,24 +483,26 @@ export default function App() {
         aria-label="Genre"
         className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
       >
-        {GENRE_OPTIONS.map((g) => (
+        {genreOptions.map((g) => (
           <option key={g} value={g}>
             {g === 'ALL' ? 'All Genres' : g}
           </option>
         ))}
       </select>
-      <select
-        value={filters.country}
-        onChange={(e) => onChange({ ...filters, country: e.target.value })}
-        aria-label="Country"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
-      >
-        {COUNTRY_OPTIONS.map((c) => (
-          <option key={c} value={c}>
-            {c === 'ALL' ? 'All Countries' : c}
-          </option>
-        ))}
-      </select>
+      {vjOptions.length > 1 && (
+        <select
+          value={filters.vj}
+          onChange={(e) => onChange({ ...filters, vj: e.target.value })}
+          aria-label="VJ Translator"
+          className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+        >
+          {vjOptions.map((v) => (
+            <option key={v} value={v}>
+              {v === 'ALL' ? 'All VJs' : `VJ ${v}`}
+            </option>
+          ))}
+        </select>
+      )}
       <select
         value={filters.year}
         onChange={(e) => onChange({ ...filters, year: e.target.value })}
@@ -516,18 +512,6 @@ export default function App() {
         {YEAR_OPTIONS.map((y) => (
           <option key={y} value={y}>
             {y === 'ALL' ? 'All Years' : y}
-          </option>
-        ))}
-      </select>
-      <select
-        value={filters.language}
-        onChange={(e) => onChange({ ...filters, language: e.target.value })}
-        aria-label="Language"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
-      >
-        {LANGUAGE_OPTIONS.map((l) => (
-          <option key={l} value={l}>
-            {l === 'ALL' ? 'All Languages' : l}
           </option>
         ))}
       </select>
@@ -560,7 +544,7 @@ export default function App() {
               p.subjectType === 2
                 ? `S${p.season} E${p.episode} · ${formatClockTime(p.positionSec)}`
                 : formatClockTime(p.positionSec);
-            const item: MovieBoxItem = {
+            const item: MediaItem = {
               subject_id: p.subjectId,
               title: p.title,
               type: p.type,
@@ -614,7 +598,7 @@ export default function App() {
             }}
             className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-white hover:opacity-85"
           >
-            MovieBox
+            CineSrc
           </button>
 
           <nav className="hidden items-center gap-6 md:flex">
@@ -724,7 +708,7 @@ export default function App() {
       {/* Main */}
       <main className="flex-1">
         {selectedItem ? (
-          <MovieBoxPlayer
+          <MediaPlayer
             initialItem={selectedItem.item}
             initialSeason={selectedItem.season}
             initialEpisode={selectedItem.episode}
@@ -754,7 +738,7 @@ export default function App() {
               recentSearches={recentSearches}
               onRemoveRecent={removeRecentSearch}
               onClearRecents={clearRecentSearches}
-              placeholder="Search movies by title or paste a MovieBox ID..."
+              placeholder="Search movies by title or ID..."
               filterType="Movie"
               className="mb-5"
             />
@@ -834,17 +818,19 @@ export default function App() {
                         />
                       ))}
                     </div>
-                    <div className="mt-10 flex justify-center">
-                      <button
-                        type="button"
-                        disabled={moviesLoading}
-                        onClick={() => void loadMovies(moviesPage + 1, moviesFilters, true)}
-                        className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
-                      >
-                        {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Load More Movies
-                      </button>
-                    </div>
+                    {moviesItems.length < moviesTotal && (
+                      <div className="mt-10 flex justify-center">
+                        <button
+                          type="button"
+                          disabled={moviesLoading}
+                          onClick={() => void loadMovies(moviesPage + 1, moviesFilters, true)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                        >
+                          {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          Load More Movies
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </>
@@ -874,7 +860,7 @@ export default function App() {
               recentSearches={recentSearches}
               onRemoveRecent={removeRecentSearch}
               onClearRecents={clearRecentSearches}
-              placeholder="Search TV series by title or paste a MovieBox ID..."
+              placeholder="Search TV series by title or ID..."
               filterType="Series"
               className="mb-5"
             />
@@ -954,17 +940,19 @@ export default function App() {
                         />
                       ))}
                     </div>
-                    <div className="mt-10 flex justify-center">
-                      <button
-                        type="button"
-                        disabled={seriesLoading}
-                        onClick={() => void loadSeries(seriesPage + 1, seriesFilters, true)}
-                        className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
-                      >
-                        {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Load More TV Series
-                      </button>
-                    </div>
+                    {seriesItems.length < seriesTotal && (
+                      <div className="mt-10 flex justify-center">
+                        <button
+                          type="button"
+                          disabled={seriesLoading}
+                          onClick={() => void loadSeries(seriesPage + 1, seriesFilters, true)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                        >
+                          {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          Load More TV Series
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </>
@@ -1003,17 +991,17 @@ export default function App() {
                     <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
                       <h2 className="text-lg font-semibold tracking-tight text-white">Saved Titles</h2>
                       <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-                        {watchlist.length} saved
+                        {seriesWatchlist.length} saved
                       </span>
                     </div>
-                    {watchlist.length === 0 ? (
+                    {seriesWatchlist.length === 0 ? (
                       <p className="py-12 text-center text-sm text-zinc-500">
                         Nothing saved yet. Click the bookmark icon on any poster or inside the player.
                       </p>
                     ) : (
                       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                        {watchlist.map((w) => {
-                          const item: MovieBoxItem = {
+                        {seriesWatchlist.map((w) => {
+                          const item: MediaItem = {
                             subject_id: w.subjectId,
                             title: w.title,
                             type: w.type,
@@ -1051,9 +1039,9 @@ export default function App() {
                   <h2 className="text-lg font-semibold tracking-tight text-white">Watch History</h2>
                   <div className="flex items-center gap-3">
                     <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-                      {watchHistory.length} recent
+                      {seriesWatchHistory.length} recent
                     </span>
-                    {watchHistory.length > 0 && (
+                    {seriesWatchHistory.length > 0 && (
                       <button
                         type="button"
                         onClick={clearWatchHistory}
@@ -1064,20 +1052,20 @@ export default function App() {
                     )}
                   </div>
                 </div>
-                {watchHistory.length === 0 ? (
+                {seriesWatchHistory.length === 0 ? (
                   <p className="py-10 text-center text-sm text-zinc-500">
-                    Titles you open and watch will appear here automatically.
+                    Movies and TV series you open and watch will appear here automatically.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                    {watchHistory.map((h) => {
+                    {seriesWatchHistory.map((h) => {
                       const label =
                         h.subjectType === 2 && h.season > 0 && h.episode > 0
                           ? `S${h.season} E${h.episode}${h.completed ? ' · Watched' : ''}`
                           : h.completed
                           ? 'Watched'
                           : h.type;
-                      const item: MovieBoxItem = {
+                      const item: MediaItem = {
                         subject_id: h.subjectId,
                         title: h.title,
                         type: h.type,
@@ -1129,6 +1117,7 @@ export default function App() {
             trendingSeriesLoading={trendingSeriesLoading}
             latestSeriesLoading={latestSeriesLoading}
             autoScrollEnabled={prefs.autoScrollHero}
+            isPublicPreview={homeData?.hasApiKey === false}
             error={homeError}
             onRetry={() => void loadHomeDashboard()}
             onPlay={(item) => openItem(item)}
@@ -1173,7 +1162,7 @@ export default function App() {
       {/* Footer */}
       <footer className="border-t border-white/[0.06] py-5">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
-          <span>MovieBox</span>
+          <span>CineSrc</span>
           <div className="flex items-center gap-4">
             <button
               type="button"

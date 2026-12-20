@@ -2,7 +2,7 @@ export type MediaType = 'movie' | 'series';
 
 export type CatalogSort = 'RECOMMEND' | 'HOTTEST' | 'LATEST' | 'RATING';
 
-export interface MovieBoxItem {
+export interface MediaItem {
   subject_id: string;
   title: string;
   type: 'Movie' | 'Series' | 'Other';
@@ -16,16 +16,17 @@ export interface MovieBoxItem {
   banner_image?: string | null;
   detail_path: string | null;
   language: string | null;
+  vj_name?: string | null;
   duration: number | null;
 }
 
-export interface MovieBoxDub {
+export interface MediaDub {
   subject_id: string;
   lang_name: string;
   language: string | null;
 }
 
-export interface MovieBoxDetail {
+export interface MediaDetail {
   subject_id: string;
   title: string;
   subject_type: number;
@@ -37,46 +38,57 @@ export interface MovieBoxDetail {
   genre: string | null;
   country: string | null;
   language: string | null;
+  vj_name?: string | null;
   cover: string | null;
+  banner_image?: string | null;
   detail_path: string;
-  dubs: MovieBoxDub[];
+  dubs: MediaDub[];
 }
 
-export interface MovieBoxSeason {
+export interface MediaEpisodeMeta {
+  episode: number;
+  title: string;
+  duration: number | null;
+  still: string | null;
+}
+
+export interface MediaSeason {
   season: number;
   episode_count: number;
   resolutions: unknown[];
+  episodes?: MediaEpisodeMeta[];
 }
 
-export interface MovieBoxEpisodesResponse {
+export interface MediaEpisodesResponse {
   subject_id: string;
-  seasons: MovieBoxSeason[];
+  seasons: MediaSeason[];
 }
 
-export interface MovieBoxStream {
+export interface MediaStream {
   source: string;
   format: string;
   quality: string;
   quality_value: number;
   resolution_tag: string;
   url: string;
+  download_url?: string | null;
   size_mb: number;
   codec: string | null;
   duration_sec: number | null;
   is_stub: boolean;
-  decoded_policy_url?: string | null;
-  has_sign_cookie?: boolean;
 }
 
-export interface MovieBoxStreamsResponse {
+export interface MediaStreamsResponse {
   subject_id: string;
   season: number;
   episode: number;
   count: number;
-  streams: MovieBoxStream[];
+  streams: MediaStream[];
+  requiresApiKey?: boolean;
+  message?: string;
 }
 
-export interface MovieBoxCaption {
+export interface MediaCaption {
   id: string;
   language: string;
   code: string;
@@ -84,47 +96,58 @@ export interface MovieBoxCaption {
   size: number | null;
 }
 
-export interface MovieBoxCaptionsResponse {
+export interface MediaCaptionsResponse {
   subject_id: string;
   season: number;
   episode: number;
   count: number;
-  captions: MovieBoxCaption[];
+  captions: MediaCaption[];
 }
 
-export interface MovieBoxSuggestion {
+export interface MediaSuggestion {
   title: string;
   slug: string | null;
   subject_id: string;
   type: 'Movie' | 'Series' | null;
 }
 
-export interface MovieBoxHomeSection {
+export interface MediaHomeSection {
   title: string;
-  items: MovieBoxItem[];
+  items: MediaItem[];
 }
 
-export interface MovieBoxHomeResponse {
-  banners: MovieBoxItem[];
-  sections: MovieBoxHomeSection[];
+export interface MediaHomeResponse {
+  banners: MediaItem[];
+  sections: MediaHomeSection[];
+  mode?: 'authenticated' | 'public';
+  hasApiKey?: boolean;
 }
 
-export interface MovieBoxCatalogResponse {
+export interface MediaCatalogResponse {
   page: number;
   per_page: number;
   total: number;
-  items: MovieBoxItem[];
+  items: MediaItem[];
 }
 
-export interface MovieBoxSearchResponse {
+export interface MediaSearchResponse {
   query: string;
   page: number;
   count: number;
-  results: MovieBoxItem[];
+  results: MediaItem[];
 }
 
-export interface MovieBoxStatusResponse {
+export interface MediaFacetsResponse {
+  genres: string[];
+  vjs: string[];
+  types: string[];
+}
+
+export interface MediaStatusResponse {
   ok: boolean;
-  version?: string;
+  connected?: boolean;
+  provider?: string;
+  mode?: 'authenticated' | 'public';
+  hasApiKey?: boolean;
   error?: string;
 }

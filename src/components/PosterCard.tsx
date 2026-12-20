@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { Bookmark, BookmarkCheck, Check, Play } from 'lucide-react';
-import type { MovieBoxItem } from '../types/media';
-import { isSafeHttpsUrl } from '../services/moviebox';
+import type { MediaItem } from '../types/media';
+import { isSafeHttpsUrl } from '../services/catalog';
 
 interface PosterCardProps {
-  item: MovieBoxItem;
-  onSelect: (item: MovieBoxItem) => void;
+  item: MediaItem;
+  onSelect: (item: MediaItem) => void;
   progressPercent?: number;
   subtitleLabel?: string;
   isSaved?: boolean;
   isWatched?: boolean;
-  onToggleSave?: (item: MovieBoxItem) => void;
+  onToggleSave?: (item: MediaItem) => void;
 }
 
 export const PosterCard: React.FC<PosterCardProps> = ({

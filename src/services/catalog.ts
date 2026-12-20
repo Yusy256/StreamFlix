@@ -1,14 +1,15 @@
 import type {
   CatalogSort,
-  MovieBoxCaptionsResponse,
-  MovieBoxCatalogResponse,
-  MovieBoxDetail,
-  MovieBoxEpisodesResponse,
-  MovieBoxHomeResponse,
-  MovieBoxSearchResponse,
-  MovieBoxStatusResponse,
-  MovieBoxStreamsResponse,
-  MovieBoxSuggestion,
+  MediaCaptionsResponse,
+  MediaCatalogResponse,
+  MediaDetail,
+  MediaEpisodesResponse,
+  MediaFacetsResponse,
+  MediaHomeResponse,
+  MediaSearchResponse,
+  MediaStatusResponse,
+  MediaStreamsResponse,
+  MediaSuggestion,
 } from '../types/media';
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -44,6 +45,9 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 export function isSafeHttpsUrl(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
+  if (trimmed.startsWith('/api/catalog/') && !trimmed.includes('..') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
   if (!trimmed.startsWith('https://')) return null;
   try {
     const parsed = new URL(trimmed);
@@ -54,15 +58,15 @@ export function isSafeHttpsUrl(raw: string | null | undefined): string | null {
 }
 
 export function isNumericSubjectId(raw: string): boolean {
-  return /^\d{5,30}$/.test(raw.trim());
+  return /^[0-9a-fA-F]{24}$/.test(raw.trim()) || /^\d{5,30}$/.test(raw.trim());
 }
 
-export function getMovieBoxStatus(signal?: AbortSignal): Promise<MovieBoxStatusResponse> {
-  return fetchJson<MovieBoxStatusResponse>('/api/moviebox/status', signal);
+export function getCatalogStatus(signal?: AbortSignal): Promise<MediaStatusResponse> {
+  return fetchJson<MediaStatusResponse>('/api/catalog/status', signal);
 }
 
-export function getMovieBoxHome(signal?: AbortSignal): Promise<MovieBoxHomeResponse> {
-  return fetchJson<MovieBoxHomeResponse>('/api/moviebox/home', signal);
+export function getCatalogHome(signal?: AbortSignal): Promise<MediaHomeResponse> {
+  return fetchJson<MediaHomeResponse>('/api/catalog/home', signal);
 }
 
 export interface CatalogFilters {
@@ -71,15 +75,14 @@ export interface CatalogFilters {
   country?: string;
   year?: string;
   language?: string;
+  vj?: string;
 }
 
-export function getMovieBoxCatalog(
-  kind: 'movies' | 'tv-series',
-  page = 1,
-  filters: CatalogSort | CatalogFilters = 'RECOMMEND',
-  perPage = 24,
-  signal?: AbortSignal
-): Promise<MovieBoxCatalogResponse> {
+export function getCatalogFacets(signal?: AbortSignal): Promise<MediaFacetsResponse> {
+  return fetchJson<MediaFacetsResponse>('/api/catalog/facets', signal);
+}
+
+function buildCatalogParams(page: number, filters: CatalogSort | CatalogFilters, perPage: number): string {
   const f: CatalogFilters = typeof filters === 'string' ? { sort: filters } : filters;
   const params = new URLSearchParams({
     page: String(page),
@@ -90,108 +93,114 @@ export function getMovieBoxCatalog(
   if (f.country && f.country !== 'ALL') params.set('country', f.country);
   if (f.year && f.year !== 'ALL') params.set('year', f.year);
   if (f.language && f.language !== 'ALL') params.set('language', f.language);
-  return fetchJson<MovieBoxCatalogResponse>(`/api/moviebox/${kind}?${params.toString()}`, signal);
+  if (f.vj && f.vj !== 'ALL') params.set('vj', f.vj);
+  return params.toString();
 }
 
-export function searchMovieBox(
+export function getCatalogMovies(
+  page = 1,
+  filters: CatalogSort | CatalogFilters = 'RECOMMEND',
+  perPage = 24,
+  signal?: AbortSignal
+): Promise<MediaCatalogResponse> {
+  return fetchJson<MediaCatalogResponse>(
+    `/api/catalog/movies?${buildCatalogParams(page, filters, perPage)}`,
+    signal
+  );
+}
+
+export function getCatalogSeries(
+  page = 1,
+  filters: CatalogSort | CatalogFilters = 'RECOMMEND',
+  perPage = 24,
+  signal?: AbortSignal
+): Promise<MediaCatalogResponse> {
+  return fetchJson<MediaCatalogResponse>(
+    `/api/catalog/tv-series?${buildCatalogParams(page, filters, perPage)}`,
+    signal
+  );
+}
+
+export function searchCatalog(
   query: string,
   page = 1,
   perPage = 20,
-  signal?: AbortSignal
-): Promise<MovieBoxSearchResponse> {
+  signal?: AbortSignal,
+  type?: 'movie' | 'series'
+): Promise<MediaSearchResponse> {
   const params = new URLSearchParams({
     q: query,
     page: String(page),
     per_page: String(perPage),
   });
-  return fetchJson<MovieBoxSearchResponse>(`/api/moviebox/search?${params.toString()}`, signal);
+  if (type) params.set('type', type);
+  return fetchJson<MediaSearchResponse>(`/api/catalog/search?${params.toString()}`, signal);
 }
 
-export async function getMovieBoxSuggestions(
+export async function getCatalogSuggestions(
   query: string,
   signal?: AbortSignal
-): Promise<MovieBoxSuggestion[]> {
+): Promise<MediaSuggestion[]> {
   if (query.trim().length < 2) return [];
   const params = new URLSearchParams({ q: query.trim() });
-  const data = await fetchJson<{ suggestions?: MovieBoxSuggestion[] }>(
-    `/api/moviebox/search/suggest?${params.toString()}`,
+  const data = await fetchJson<{ suggestions?: MediaSuggestion[] }>(
+    `/api/catalog/search/suggest?${params.toString()}`,
     signal
   );
   return Array.isArray(data.suggestions) ? data.suggestions : [];
 }
 
-export function getMovieBoxDetail(
+export function getCatalogDetail(
   subjectId: string,
   signal?: AbortSignal
-): Promise<MovieBoxDetail> {
-  return fetchJson<MovieBoxDetail>(`/api/moviebox/detail/${encodeURIComponent(subjectId)}`, signal);
+): Promise<MediaDetail> {
+  return fetchJson<MediaDetail>(`/api/catalog/detail/${encodeURIComponent(subjectId)}`, signal);
 }
 
-export function getMovieBoxEpisodes(
+export function getCatalogEpisodes(
   subjectId: string,
   signal?: AbortSignal
-): Promise<MovieBoxEpisodesResponse> {
-  return fetchJson<MovieBoxEpisodesResponse>(
-    `/api/moviebox/episodes/${encodeURIComponent(subjectId)}`,
+): Promise<MediaEpisodesResponse> {
+  return fetchJson<MediaEpisodesResponse>(
+    `/api/catalog/episodes/${encodeURIComponent(subjectId)}`,
     signal
   );
 }
 
-export function getMovieBoxStreams(
+export function getCatalogStreams(
   subjectId: string,
   season = 0,
   episode = 0,
   detailPath = '',
   signal?: AbortSignal
-): Promise<MovieBoxStreamsResponse> {
+): Promise<MediaStreamsResponse> {
   const params = new URLSearchParams({
     se: String(season),
     ep: String(episode),
   });
   if (detailPath) params.set('detail_path', detailPath);
-  return fetchJson<MovieBoxStreamsResponse>(
-    `/api/moviebox/stream/${encodeURIComponent(subjectId)}?${params.toString()}`,
+  return fetchJson<MediaStreamsResponse>(
+    `/api/catalog/stream/${encodeURIComponent(subjectId)}?${params.toString()}`,
     signal
   );
 }
 
-export function getMovieBoxCaptions(
+export function getCatalogCaptions(
   subjectId: string,
   season = 0,
   episode = 0,
   streamId?: string,
   signal?: AbortSignal
-): Promise<MovieBoxCaptionsResponse> {
+): Promise<MediaCaptionsResponse> {
   const params = new URLSearchParams({
     se: String(season),
     ep: String(episode),
   });
   if (streamId) params.set('stream_id', streamId);
-  return fetchJson<MovieBoxCaptionsResponse>(
-    `/api/moviebox/stream/${encodeURIComponent(subjectId)}/captions?${params.toString()}`,
+  return fetchJson<MediaCaptionsResponse>(
+    `/api/catalog/stream/${encodeURIComponent(subjectId)}/captions?${params.toString()}`,
     signal
   );
-}
-
-export function getSubtitleVttUrl(captionUrl: string, offsetSeconds = 0): string {
-  const params = new URLSearchParams({ url: captionUrl });
-  if (offsetSeconds !== 0) {
-    params.set('offset', String(offsetSeconds));
-  }
-  return `/api/moviebox/subtitle?${params.toString()}`;
-}
-
-export function getProxiedVideoUrl(streamUrl: string): string {
-  const params = new URLSearchParams({ url: streamUrl });
-  return `/api/moviebox/video?${params.toString()}`;
-}
-
-export function getDownloadVideoUrl(streamUrl: string, filename: string): string {
-  const params = new URLSearchParams({
-    url: streamUrl,
-    filename,
-  });
-  return `/api/moviebox/download?${params.toString()}`;
 }
 
 export function formatDuration(seconds: number | null | undefined): string | null {
