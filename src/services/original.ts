@@ -44,8 +44,23 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return body as T;
 }
 
+export interface OriginalTrendingResponse {
+  count: number;
+  items: MediaItem[];
+}
+
 export function getOriginalFilters(signal?: AbortSignal): Promise<OriginalFiltersResponse> {
   return fetchJson<OriginalFiltersResponse>('/api/original/filters', signal);
+}
+
+export function getOriginalTrending(
+  limit = 18,
+  signal?: AbortSignal
+): Promise<OriginalTrendingResponse> {
+  return fetchJson<OriginalTrendingResponse>(
+    `/api/original/trending?limit=${Math.max(1, Math.min(50, limit))}`,
+    signal
+  );
 }
 
 export function getOriginalBrowse(

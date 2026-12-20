@@ -230,9 +230,166 @@ async function yocinemaJson<T>(
   return unwrapYocinemaData<T>(parsed);
 }
 
-// In-memory caches to respect rate limits
+// In-memory caches to respect rate limits and eliminate repeated round-trips
 const publicFeedCache = new Map<string, { expiresAt: number; items: MappedMediaItem[] }>();
 const streamTokenCache = new Map<string, { token: string; expiresAt: number }>();
+const directStreamUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+const IMAGE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const IMAGE_CACHE_MAX_ITEMS = 240;
+const IMAGE_CACHE_MAX_TOTAL_BYTES = 60 * 1024 * 1024;
+const IMAGE_CACHE_MAX_SINGLE_BYTES = 2 * 1024 * 1024;
+const DIRECT_STREAM_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface CachedImageEntry {
+  contentType: string;
+  buffer: Buffer;
+  expiresAt: number;
+}
+
+const imageCache = new Map<string, CachedImageEntry>();
+let imageCacheBytes = 0;
+
+function getCachedImage(key: string): CachedImageEntry | null {
+  const entry = imageCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    imageCacheBytes -= entry.buffer.byteLength;
+    imageCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  imageCache.delete(key);
+  imageCache.set(key, entry);
+  return entry;
+}
+
+function setCachedImage(key: string, contentType: string, buffer: Buffer) {
+  if (buffer.byteLength === 0 || buffer.byteLength > IMAGE_CACHE_MAX_SINGLE_BYTES) return;
+  const existing = imageCache.get(key);
+  if (existing) {
+    imageCacheBytes -= existing.buffer.byteLength;
+    imageCache.delete(key);
+  }
+  while (
+    imageCache.size >= IMAGE_CACHE_MAX_ITEMS ||
+    imageCacheBytes + buffer.byteLength > IMAGE_CACHE_MAX_TOTAL_BYTES
+  ) {
+    const oldestKey = imageCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = imageCache.get(oldestKey);
+    if (oldest) imageCacheBytes -= oldest.buffer.byteLength;
+    imageCache.delete(oldestKey);
+  }
+  imageCache.set(key, {
+    contentType,
+    buffer,
+    expiresAt: Date.now() + IMAGE_CACHE_TTL_MS,
+  });
+  imageCacheBytes += buffer.byteLength;
+}
+
+async function resolveDirectRedirectUrl(playUrl: string): Promise<string> {
+  const cached = directStreamUrlCache.get(playUrl);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.url;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const resp = await fetch(playUrl, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { Range: 'bytes=0-0' },
+      signal: controller.signal,
+    });
+    const isRedirect = resp.status >= 300 && resp.status < 400;
+    const location = isRedirect ? resp.headers.get('location') : null;
+    // Release body immediately if non-redirect
+    if (resp.body) {
+      void resp.body.cancel().catch(() => {});
+    }
+    if (location && location.startsWith('https://')) {
+      if (directStreamUrlCache.size > 300) {
+        const oldestKey = directStreamUrlCache.keys().next().value;
+        if (oldestKey) directStreamUrlCache.delete(oldestKey);
+      }
+      directStreamUrlCache.set(playUrl, {
+        url: location,
+        expiresAt: Date.now() + DIRECT_STREAM_CACHE_TTL_MS,
+      });
+      return location;
+    }
+    directStreamUrlCache.set(playUrl, {
+      url: playUrl,
+      expiresAt: Date.now() + 2 * 60 * 1000,
+    });
+    return playUrl;
+  } catch {
+    directStreamUrlCache.set(playUrl, {
+      url: playUrl,
+      expiresAt: Date.now() + 30 * 1000,
+    });
+    return playUrl;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function streamAndCacheImage(
+  cacheKey: string,
+  upstream: Response,
+  res: express.Response
+): Promise<void> {
+  const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+  const contentLength = upstream.headers.get('content-length');
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+  res.setHeader('X-Cache', 'MISS');
+  if (contentLength) {
+    res.setHeader('Content-Length', contentLength);
+  }
+
+  if (!upstream.body) {
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    setCachedImage(cacheKey, contentType, buf);
+    res.send(buf);
+    return;
+  }
+
+  const reader = upstream.body.getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  let cacheable = true;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = Buffer.from(value);
+      res.write(chunk);
+      if (cacheable) {
+        totalBytes += chunk.byteLength;
+        if (totalBytes <= IMAGE_CACHE_MAX_SINGLE_BYTES) {
+          chunks.push(chunk);
+        } else {
+          cacheable = false;
+          chunks.length = 0;
+        }
+      }
+    }
+    res.end();
+    if (cacheable && totalBytes > 0) {
+      setCachedImage(cacheKey, contentType, Buffer.concat(chunks, totalBytes));
+    }
+  } catch {
+    if (!res.headersSent) {
+      res.status(502).end();
+    } else {
+      res.end();
+    }
+  }
+}
 
 async function getPublicFeed(sort: 'latest' | 'popular' | 'rating'): Promise<MappedMediaItem[]> {
   const cached = publicFeedCache.get(sort);
@@ -609,12 +766,23 @@ export function createApiApp(): express.Express {
     }
   });
 
-  // Server-side image proxy so YOCINEMA_API_KEY never leaves the server
+  // Server-side image proxy with streaming pass-through & in-memory LRU cache
+  // so YOCINEMA_API_KEY never leaves the server and repeat loads are instant
   app.get('/api/catalog/image/:subjectId/:kind', async (req, res) => {
     const subjectId = req.params.subjectId.trim();
     const kind = req.params.kind.trim();
     if (!SAFE_SUBJECT_ID_REGEX.test(subjectId) || !['cover', 'hero', 'stills'].includes(kind)) {
       res.status(400).json({ error: 'Invalid image request.' });
+      return;
+    }
+    const cacheKey = `img:${subjectId}:${kind}`;
+    const hit = getCachedImage(cacheKey);
+    if (hit) {
+      res.setHeader('Content-Type', hit.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.setHeader('Content-Length', String(hit.buffer.byteLength));
+      res.setHeader('X-Cache', 'HIT');
+      res.send(hit.buffer);
       return;
     }
     const apiKey = getApiKey();
@@ -639,13 +807,10 @@ export function createApiApp(): express.Express {
         res.status(upstream.status).end();
         return;
       }
-      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      res.send(buf);
+      await streamAndCacheImage(cacheKey, upstream, res);
     } catch {
-      res.status(502).end();
+      if (!res.headersSent) res.status(502).end();
+      else res.end();
     }
   });
 
@@ -655,6 +820,16 @@ export function createApiApp(): express.Express {
     const ep = parsePositiveInt(req.params.episode, 0, 2000);
     if (!SAFE_SUBJECT_ID_REGEX.test(subjectId) || se < 1 || ep < 1) {
       res.status(400).end();
+      return;
+    }
+    const cacheKey = `still:${subjectId}:${se}:${ep}`;
+    const hit = getCachedImage(cacheKey);
+    if (hit) {
+      res.setHeader('Content-Type', hit.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.setHeader('Content-Length', String(hit.buffer.byteLength));
+      res.setHeader('X-Cache', 'HIT');
+      res.send(hit.buffer);
       return;
     }
     const apiKey = getApiKey();
@@ -671,12 +846,10 @@ export function createApiApp(): express.Express {
         res.status(upstream.status).end();
         return;
       }
-      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      res.send(buf);
+      await streamAndCacheImage(cacheKey, upstream, res);
     } catch {
-      res.status(502).end();
+      if (!res.headersSent) res.status(502).end();
+      else res.end();
     }
   });
 
@@ -849,6 +1022,16 @@ export function createApiApp(): express.Express {
         ? `${YOCINEMA_BASE}/movies/${encodeURIComponent(subjectId)}/episodes/${se}/${ep}`
         : `${YOCINEMA_BASE}/movies/${encodeURIComponent(subjectId)}`;
 
+      const translatedPlayUrl = `${basePath}/play?type=translated&streamToken=${encodeURIComponent(token)}`;
+      const originalPlayUrl = `${basePath}/play?type=original&streamToken=${encodeURIComponent(token)}`;
+
+      // Resolve the upstream 307 redirect server-side in parallel so the browser video element
+      // connects straight to the CDN instead of waiting an extra ~2s redirect hop.
+      const [directTranslatedUrl, directOriginalUrl] = await Promise.all([
+        resolveDirectRedirectUrl(translatedPlayUrl),
+        resolveDirectRedirectUrl(originalPlayUrl),
+      ]);
+
       const streams = [
         {
           source: 'translated',
@@ -856,7 +1039,7 @@ export function createApiApp(): express.Express {
           quality: 'Luganda Translated',
           quality_value: 1080,
           resolution_tag: 'Luganda',
-          url: `${basePath}/play?type=translated&streamToken=${encodeURIComponent(token)}`,
+          url: directTranslatedUrl,
           download_url: `${basePath}/download.mp4?type=translated&streamToken=${encodeURIComponent(token)}`,
           size_mb: 0,
           codec: 'H.264 / MP4',
@@ -869,7 +1052,7 @@ export function createApiApp(): express.Express {
           quality: 'Original Audio',
           quality_value: 720,
           resolution_tag: 'Original',
-          url: `${basePath}/play?type=original&streamToken=${encodeURIComponent(token)}`,
+          url: directOriginalUrl,
           download_url: `${basePath}/download.mp4?type=original&streamToken=${encodeURIComponent(token)}`,
           size_mb: 0,
           codec: 'H.264 / MP4',

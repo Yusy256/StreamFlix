@@ -1,24 +1,43 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Bookmark,
+  BookmarkCheck,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Pause,
+  Play,
+  RotateCw,
+  Search,
+  X,
+} from 'lucide-react';
 import type { MediaItem, MediaSuggestion } from '../types/media';
+import { isSafeHttpsUrl } from '../services/catalog';
 import {
   getOriginalBrowse,
   getOriginalFilters,
   getOriginalSuggestions,
+  getOriginalTrending,
   searchOriginal,
   type OriginalSortOption,
   type OriginalTypeFilter,
 } from '../services/original';
 import { PosterCard } from './PosterCard';
 
+type OriginalViewMode = 'dashboard' | OriginalTypeFilter;
+
 interface OriginalTabProps {
   onSelect: (item: MediaItem) => void;
   watchlistIds: Set<string>;
   watchedIds: Set<string>;
   onToggleSave: (item: MediaItem) => void;
+  autoScrollEnabled?: boolean;
+  continueSection?: React.ReactNode;
 }
 
-const TYPE_TABS: Array<{ key: OriginalTypeFilter; label: string }> = [
+const VIEW_TABS: Array<{ key: OriginalViewMode; label: string }> = [
+  { key: 'dashboard', label: 'Dashboard' },
   { key: 'movie', label: 'Movies' },
   { key: 'tv', label: 'TV Series' },
   { key: 'animation', label: 'Anime' },
@@ -32,13 +51,36 @@ const SORT_LABELS: Record<string, string> = {
   Rating: 'Top Rated',
 };
 
+const AUTO_SCROLL_INTERVAL_MS = 6000;
+
 export const OriginalTab: React.FC<OriginalTabProps> = ({
   onSelect,
   watchlistIds,
   watchedIds,
   onToggleSave,
+  autoScrollEnabled = true,
+  continueSection,
 }) => {
-  const [typeFilter, setTypeFilter] = useState<OriginalTypeFilter>('movie');
+  const [viewMode, setViewMode] = useState<OriginalViewMode>('dashboard');
+
+  // Dashboard shelves state
+  const [dashLoading, setDashLoading] = useState(true);
+  const [dashError, setDashError] = useState<string | null>(null);
+  const [trendingItems, setTrendingItems] = useState<MediaItem[]>([]);
+  const [popularMovies, setPopularMovies] = useState<MediaItem[]>([]);
+  const [popularSeries, setPopularSeries] = useState<MediaItem[]>([]);
+  const [animeItems, setAnimeItems] = useState<MediaItem[]>([]);
+  const [topRatedMovies, setTopRatedMovies] = useState<MediaItem[]>([]);
+  const dashLoadedRef = useRef(false);
+
+  // Hero carousel state
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [failedHeroIds, setFailedHeroIds] = useState<Set<string>>(() => new Set());
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  // Browse catalog state
   const [sort, setSort] = useState<OriginalSortOption>('Hottest');
   const [genre, setGenre] = useState<string>('ALL');
   const [country, setCountry] = useState<string>('ALL');
@@ -57,9 +99,10 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
   const [items, setItems] = useState<MediaItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Search state
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
@@ -68,6 +111,15 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
   const [suggestions, setSuggestions] = useState<MediaSuggestion[]>([]);
   const [showSuggest, setShowSuggest] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Load filter options once
   useEffect(() => {
@@ -88,13 +140,109 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
     return () => controller.abort();
   }, []);
 
+  const loadDashboard = useCallback(async () => {
+    setDashLoading(true);
+    setDashError(null);
+    try {
+      const [trendingRes, moviesRes, tvRes, animeRes, ratedRes] = await Promise.allSettled([
+        getOriginalTrending(18),
+        getOriginalBrowse({ type: 'movie', sort: 'Hottest', page: 1, limit: 16 }),
+        getOriginalBrowse({ type: 'tv', sort: 'ForYou', page: 1, limit: 16 }),
+        getOriginalBrowse({ type: 'animation', sort: 'Hottest', page: 1, limit: 16 }),
+        getOriginalBrowse({ type: 'movie', sort: 'Rating', page: 1, limit: 16 }),
+      ]);
+
+      let succeeded = 0;
+      let firstErr: string | null = null;
+
+      if (trendingRes.status === 'fulfilled') {
+        setTrendingItems(trendingRes.value.items);
+        succeeded += 1;
+      } else {
+        firstErr = firstErr || (trendingRes.reason instanceof Error ? trendingRes.reason.message : 'Unable to load trending titles.');
+      }
+
+      if (moviesRes.status === 'fulfilled') {
+        setPopularMovies(moviesRes.value.items);
+        succeeded += 1;
+      } else {
+        firstErr = firstErr || (moviesRes.reason instanceof Error ? moviesRes.reason.message : 'Unable to load movies.');
+      }
+
+      if (tvRes.status === 'fulfilled') {
+        setPopularSeries(tvRes.value.items);
+        succeeded += 1;
+      } else {
+        firstErr = firstErr || (tvRes.reason instanceof Error ? tvRes.reason.message : 'Unable to load TV series.');
+      }
+
+      if (animeRes.status === 'fulfilled') {
+        setAnimeItems(animeRes.value.items);
+        succeeded += 1;
+      } else {
+        firstErr = firstErr || (animeRes.reason instanceof Error ? animeRes.reason.message : 'Unable to load anime.');
+      }
+
+      if (ratedRes.status === 'fulfilled') {
+        setTopRatedMovies(ratedRes.value.items);
+        succeeded += 1;
+      } else {
+        firstErr = firstErr || (ratedRes.reason instanceof Error ? ratedRes.reason.message : 'Unable to load top rated movies.');
+      }
+
+      if (succeeded === 0 && firstErr) {
+        setDashError(firstErr);
+      } else {
+        dashLoadedRef.current = true;
+      }
+    } finally {
+      setDashLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (viewMode === 'dashboard' && !dashLoadedRef.current) {
+      void loadDashboard();
+    }
+  }, [viewMode, loadDashboard]);
+
+  // Hero slides from trending (falling back to popular movies)
+  const slides = useMemo(() => {
+    const out: MediaItem[] = [];
+    const seen = new Set<string>();
+    for (const item of [...trendingItems, ...popularMovies]) {
+      const id = item.detail_path || item.subject_id;
+      if (!id || !item.cover || seen.has(id)) continue;
+      seen.add(id);
+      out.push(item);
+      if (out.length >= 6) break;
+    }
+    return out;
+  }, [trendingItems, popularMovies]);
+
+  useEffect(() => {
+    if (activeSlide >= slides.length && slides.length > 0) {
+      setActiveSlide(0);
+    }
+  }, [activeSlide, slides.length]);
+
+  const effectivePaused = !autoScrollEnabled || isPaused || isHovered || prefersReducedMotion;
+
+  useEffect(() => {
+    if (viewMode !== 'dashboard' || searchQuery || slides.length <= 1 || effectivePaused) return;
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % slides.length);
+    }, AUTO_SCROLL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [viewMode, searchQuery, slides.length, effectivePaused]);
+
   const loadBrowse = useCallback(
-    async (nextPage: number, append: boolean) => {
+    async (targetType: OriginalTypeFilter, nextPage: number, append: boolean) => {
       setLoading(true);
       setError(null);
       try {
         const res = await getOriginalBrowse({
-          type: typeFilter,
+          type: targetType,
           sort,
           genre,
           country,
@@ -116,14 +264,14 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         setLoading(false);
       }
     },
-    [typeFilter, sort, genre, country, year]
+    [sort, genre, country, year]
   );
 
   useEffect(() => {
-    if (!searchQuery) {
-      void loadBrowse(1, false);
+    if (viewMode !== 'dashboard' && !searchQuery) {
+      void loadBrowse(viewMode, 1, false);
     }
-  }, [loadBrowse, searchQuery]);
+  }, [viewMode, loadBrowse, searchQuery]);
 
   // Debounced autocomplete suggestions
   useEffect(() => {
@@ -176,11 +324,308 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
     [country]
   );
 
+  const openBrowseView = useCallback((nextType: OriginalTypeFilter, nextSort: OriginalSortOption = 'Hottest') => {
+    setSearchQuery(null);
+    setSearchResults([]);
+    setSort(nextSort);
+    setGenre('ALL');
+    setCountry('ALL');
+    setYear('ALL');
+    setViewMode(nextType);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const hasFilters = sort !== 'Hottest' || genre !== 'ALL' || country !== 'ALL' || year !== 'ALL';
+  const currentHero = slides[activeSlide] || null;
+
+  const renderSkeletonGrid = (count = 12) => (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="animate-pulse">
+          <div className="aspect-[3/4] w-full rounded-lg bg-[#12141A]" />
+          <div className="mt-2.5 h-3.5 w-3/4 rounded bg-[#12141A]" />
+          <div className="mt-1.5 h-3 w-1/2 rounded bg-[#12141A]" />
+        </div>
+      ))}
+    </div>
+  );
+
+  const renderHeroSection = () => {
+    if (dashLoading && slides.length === 0) {
+      return (
+        <section className="relative mb-8 h-[360px] w-full animate-pulse overflow-hidden rounded-2xl border border-white/[0.06] bg-[#101319] sm:h-[420px] lg:h-[450px]">
+          <div className="flex h-full flex-col justify-end p-6 sm:p-10">
+            <div className="h-3 w-32 rounded bg-white/10" />
+            <div className="mt-3 h-10 w-2/3 max-w-md rounded bg-white/10" />
+            <div className="mt-3 h-4 w-56 rounded bg-white/10" />
+            <div className="mt-6 flex gap-3">
+              <div className="h-10 w-32 rounded-lg bg-white/10" />
+              <div className="h-10 w-28 rounded-lg bg-white/10" />
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    if (!currentHero) return null;
+
+    const metaParts: string[] = [];
+    if (currentHero.type === 'Series') metaParts.push('TV Series');
+    else if (currentHero.type === 'Movie') metaParts.push('Movie');
+    if (currentHero.year) metaParts.push(currentHero.year);
+    if (currentHero.imdb_rating && currentHero.imdb_rating !== '0') {
+      metaParts.push(`IMDb ${currentHero.imdb_rating}`);
+    }
+    if (currentHero.genre) {
+      const genres = currentHero.genre
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(', ');
+      if (genres) metaParts.push(genres);
+    }
+    if (currentHero.country) metaParts.push(currentHero.country);
+
+    const isSaved = watchlistIds.has(currentHero.subject_id);
+
+    return (
+      <section
+        aria-label="Featured non-translated titles"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onFocus={() => setIsHovered(true)}
+        onBlur={() => setIsHovered(false)}
+        className="group relative mb-8 h-[360px] w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0D1016] sm:h-[420px] lg:h-[450px]"
+      >
+        {slides.map((slide, idx) => {
+          const isActive = idx === activeSlide;
+          const coverUrl = isSafeHttpsUrl(slide.cover);
+          const slideKey = slide.detail_path || slide.subject_id;
+          const hasCover = Boolean(coverUrl) && !failedHeroIds.has(slideKey);
+
+          return (
+            <div
+              key={`orig-hero-${slideKey}`}
+              aria-hidden={!isActive}
+              className={`absolute inset-0 transition-opacity duration-700 ease-out ${
+                isActive ? 'z-0 opacity-100' : 'pointer-events-none z-0 opacity-0'
+              }`}
+            >
+              {hasCover ? (
+                <div className="relative h-full w-full overflow-hidden bg-[#0D1016]">
+                  <img
+                    src={coverUrl!}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+                  />
+                  <img
+                    src={coverUrl!}
+                    alt={slide.title}
+                    referrerPolicy="no-referrer"
+                    loading={isActive ? 'eager' : 'lazy'}
+                    decoding="async"
+                    onError={() =>
+                      setFailedHeroIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(slideKey);
+                        return next;
+                      })
+                    }
+                    className="absolute bottom-6 right-8 hidden aspect-[3/4] h-[82%] rounded-xl object-cover shadow-2xl ring-1 ring-white/15 md:block"
+                  />
+                </div>
+              ) : (
+                <div className="h-full w-full bg-gradient-to-br from-[#171B26] via-[#0E1118] to-[#08090B]" />
+              )}
+            </div>
+          );
+        })}
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#08090B]/95 via-[#08090B]/65 to-[#08090B]/15"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#08090B]/95 via-transparent to-[#08090B]/25"
+        />
+
+        <div className="relative z-20 flex h-full flex-col justify-between p-6 sm:p-10">
+          <div className="flex items-center justify-between gap-4">
+            <span className="font-mono text-xs tabular-nums text-zinc-300/90">
+              Featured {String(activeSlide + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
+            </span>
+
+            {slides.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                {autoScrollEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPaused((p) => !p)}
+                    aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  >
+                    {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)}
+                  aria-label="Previous featured title"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
+                  aria-label="Next featured title"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-xl lg:max-w-lg">
+              <h2 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+                {currentHero.title}
+              </h2>
+
+              {metaParts.length > 0 && (
+                <p className="mt-3 font-mono text-xs tabular-nums text-zinc-300/90 sm:text-[13px]">
+                  {metaParts.join(' · ')}
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSelect(currentHero)}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Play Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleSave(currentHero)}
+                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    isSaved
+                      ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
+                      : 'border-white/20 bg-black/40 text-zinc-100 hover:border-white/35 hover:bg-black/60'
+                  }`}
+                >
+                  {isSaved ? (
+                    <>
+                      <BookmarkCheck className="h-4 w-4" />
+                      In My List
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-4 w-4" />
+                      Save to List
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {slides.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Featured slides">
+                {slides.map((slide, idx) => {
+                  const isActive = idx === activeSlide;
+                  const slideKey = slide.detail_path || slide.subject_id;
+                  return (
+                    <button
+                      key={`orig-dot-${slideKey}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={`Show ${slide.title}`}
+                      onClick={() => setActiveSlide(idx)}
+                      className={`relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        isActive ? 'w-10 bg-white/25' : 'w-4 bg-white/25 hover:bg-white/45'
+                      }`}
+                    >
+                      {isActive && (
+                        <span
+                          key={`orig-prog-${slideKey}-${activeSlide}`}
+                          className="absolute inset-0 origin-left rounded-full bg-amber-400"
+                          style={
+                            effectivePaused
+                              ? { transform: 'scaleX(1)' }
+                              : {
+                                  animation: `hero-progress ${AUTO_SCROLL_INTERVAL_MS}ms linear forwards`,
+                                }
+                          }
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderShelf = (
+    id: string,
+    title: string,
+    shelfItems: MediaItem[],
+    emptyText: string,
+    onViewAll?: () => void
+  ) => (
+    <section aria-labelledby={id}>
+      <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
+        <h2 id={id} className="text-lg font-semibold tracking-tight text-white">
+          {title}
+        </h2>
+        {onViewAll && (
+          <button
+            type="button"
+            onClick={onViewAll}
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+          >
+            View all
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {dashLoading && shelfItems.length === 0 ? (
+        renderSkeletonGrid(12)
+      ) : shelfItems.length === 0 ? (
+        <p className="py-8 text-sm text-zinc-500">{emptyText}</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {shelfItems.slice(0, 12).map((item) => (
+            <PosterCard
+              key={`${id}-${item.detail_path || item.subject_id}`}
+              item={item}
+              onSelect={onSelect}
+              isSaved={watchlistIds.has(item.subject_id)}
+              isWatched={watchedIds.has(item.subject_id)}
+              onToggleSave={onToggleSave}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
 
   return (
-    <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      {/* Header & View Switcher */}
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white">Non-Translated</h1>
           <p className="mt-1 text-xs text-zinc-400">
@@ -188,9 +633,9 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#101319] p-1">
-          {TYPE_TABS.map((t) => {
-            const active = typeFilter === t.key && !searchQuery;
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-[#101319] p-1">
+          {VIEW_TABS.map((t) => {
+            const active = viewMode === t.key && !searchQuery;
             return (
               <button
                 key={t.key}
@@ -198,7 +643,10 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                 onClick={() => {
                   setSearchQuery(null);
                   setSearchResults([]);
-                  setTypeFilter(t.key);
+                  if (t.key === 'tv' && (sort === 'Hottest' || sort === 'Latest')) {
+                    setSort('ForYou');
+                  }
+                  setViewMode(t.key);
                 }}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
@@ -213,8 +661,11 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         </div>
       </div>
 
+      {/* Hero Spotlight (Dashboard view only) */}
+      {viewMode === 'dashboard' && !searchQuery && renderHeroSection()}
+
       {/* Search bar with autocomplete */}
-      <div ref={searchWrapRef} className="relative mb-5">
+      <div ref={searchWrapRef} className={viewMode === 'dashboard' && !searchQuery ? 'relative mb-10' : 'relative mb-5'}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -274,6 +725,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         )}
       </div>
 
+      {/* Active Search Results */}
       {searchQuery ? (
         <section>
           <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-3">
@@ -289,7 +741,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               }}
               className="text-xs font-medium text-zinc-400 hover:text-white"
             >
-              Back to Browse
+              Back to {viewMode === 'dashboard' ? 'Dashboard' : 'Browse'}
             </button>
           </div>
           {searchLoading ? (
@@ -318,6 +770,67 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
             </div>
           )}
         </section>
+      ) : viewMode === 'dashboard' ? (
+        <div className="space-y-12">
+          {continueSection}
+
+          {dashError &&
+            trendingItems.length === 0 &&
+            popularMovies.length === 0 &&
+            popularSeries.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                <span>{dashError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadDashboard()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              </div>
+            )}
+
+          {renderShelf(
+            'orig-trending',
+            'Trending Now',
+            trendingItems,
+            'No trending titles available right now.',
+            () => openBrowseView('all', 'Hottest')
+          )}
+
+          {renderShelf(
+            'orig-popular-movies',
+            'Popular Movies',
+            popularMovies,
+            'No popular movies available right now.',
+            () => openBrowseView('movie', 'Hottest')
+          )}
+
+          {renderShelf(
+            'orig-popular-series',
+            'Popular TV Series',
+            popularSeries,
+            'No popular TV series available right now.',
+            () => openBrowseView('tv', 'ForYou')
+          )}
+
+          {renderShelf(
+            'orig-anime',
+            'Anime',
+            animeItems,
+            'No anime titles available right now.',
+            () => openBrowseView('animation', 'Hottest')
+          )}
+
+          {renderShelf(
+            'orig-top-rated',
+            'Top Rated Movies',
+            topRatedMovies,
+            'No top rated movies available right now.',
+            () => openBrowseView('movie', 'Rating')
+          )}
+        </div>
       ) : (
         <>
           <div className="mb-6 flex flex-wrap items-center gap-2.5 border-b border-white/10 pb-4">
@@ -399,10 +912,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
           )}
 
           {loading && items.length === 0 ? (
-            <div className="flex items-center justify-center py-24 text-zinc-400">
-              <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-400" />
-              Loading non-translated catalog...
-            </div>
+            renderSkeletonGrid(18)
           ) : items.length === 0 ? (
             <p className="py-16 text-center text-sm text-zinc-500">
               {error ? 'No titles could be loaded right now.' : 'No titles matched these filters.'}
@@ -426,7 +936,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                   <button
                     type="button"
                     disabled={loading}
-                    onClick={() => void loadBrowse(page + 1, true)}
+                    onClick={() => void loadBrowse(viewMode, page + 1, true)}
                     className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
                   >
                     {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

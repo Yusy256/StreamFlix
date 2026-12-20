@@ -528,18 +528,24 @@ export default function App() {
     </div>
   );
 
-  const renderContinueSection = () => {
-    if (!user || activeContinueWatching.length === 0) return null;
+  const renderContinueSection = (catalogFilter?: 'original') => {
+    const filteredList = catalogFilter === 'original'
+      ? activeContinueWatching.filter((p) => {
+          const dp = p.detailPath || '';
+          return Boolean(dp && !/^[0-9a-fA-F]{24}$/.test(dp) && !/^\d{5,30}$/.test(dp));
+        })
+      : activeContinueWatching;
+    if (!user || filteredList.length === 0) return null;
     return (
       <section>
         <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
           <h2 className="text-lg font-semibold tracking-tight text-white">Continue Watching</h2>
           <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-            {activeContinueWatching.length} synced
+            {filteredList.length} synced
           </span>
         </div>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {activeContinueWatching.map((p) => {
+          {filteredList.map((p) => {
             const pct = p.durationSec > 0 ? Math.round((p.positionSec / p.durationSec) * 100) : 0;
             const label =
               p.subjectType === 2
@@ -559,6 +565,7 @@ export default function App() {
               detail_path: p.detailPath || null,
               language: null,
               duration: p.durationSec || null,
+              catalog: catalogFilter === 'original' ? 'original' : undefined,
             };
             return (
               <div key={p.subjectId} className="relative">
@@ -967,6 +974,8 @@ export default function App() {
             watchlistIds={watchlistIds}
             watchedIds={watchedCompletedIds}
             onToggleSave={(item) => void toggleWatchlist(item)}
+            autoScrollEnabled={prefs.autoScrollHero}
+            continueSection={renderContinueSection('original')}
           />
         ) : activeTab === 'mylist' ? (
           <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">

@@ -296,14 +296,24 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
         setStreamsPayload(streamData);
 
         const playable = streamData.streams.filter((s) => !s.is_stub && isSafeHttpsUrl(s.url));
-        const preferredQualityNum =
-          prefs.defaultQuality !== 'auto' ? Number(prefs.defaultQuality) : null;
-        const preferred =
-          (preferredQualityNum
-            ? playable.find((s) => s.quality_value === preferredQualityNum)
-            : null) ||
-          playable[0] ||
-          null;
+        let preferred: MediaStream | null = null;
+        if (prefs.defaultQuality !== 'auto') {
+          const targetNum = Number(prefs.defaultQuality);
+          preferred = playable.find((s) => s.quality_value === targetNum) || null;
+        }
+        if (!preferred && isOriginalCatalog) {
+          // Prefer 720p on Auto so playback starts quickly on upstream bandwidth limits
+          const sortedAsc = [...playable].sort((a, b) => a.quality_value - b.quality_value);
+          preferred =
+            playable.find((s) => s.quality_value === 720) ||
+            [...sortedAsc].reverse().find((s) => s.quality_value > 0 && s.quality_value < 720) ||
+            sortedAsc.find((s) => s.quality_value > 720 && s.quality_value <= 1080) ||
+            playable[0] ||
+            null;
+        }
+        if (!preferred) {
+          preferred = playable[0] || null;
+        }
         setSelectedStreamUrl(preferred ? preferred.url : '');
         setLoadingStreams(false);
 
@@ -1196,6 +1206,11 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                 streams.map((st, idx) => (
                   <option key={`${st.url}-${idx}`} value={st.url}>
                     {st.quality} · {st.format}
+                    {st.size_mb > 0
+                      ? st.size_mb >= 1024
+                        ? ` · ${(st.size_mb / 1024).toFixed(1)} GB`
+                        : ` · ${Math.round(st.size_mb)} MB`
+                      : ''}
                   </option>
                 ))
               )}
