@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { execFileSync, spawn } from 'child_process';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -6,6 +7,49 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const WATERMARK_BADGE_PATH = path.resolve(__dirname, 'public/assets/moviestream_wm_badge.png');
+const FFMPEG_AVAILABLE = (() => {
+  if (process.env.VERCEL) return false;
+  try {
+    execFileSync('which', ['ffmpeg'], { stdio: 'ignore' });
+    return fs.existsSync(WATERMARK_BADGE_PATH);
+  } catch {
+    return false;
+  }
+})();
+const MAX_CONCURRENT_WATERMARKS = 2;
+let activeWatermarkJobs = 0;
+
+function isAllowedVideoDownloadUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== '443') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'api.yocinema.cc.cd' ||
+      host.endsWith('.yocinema.cc.cd') ||
+      host === 'stream.yocinema.dpdns.org' ||
+      host === 'axis.yocinema.dpdns.org' ||
+      host.endsWith('.yocinema.dpdns.org') ||
+      host === 'cdn.jeliostarrdev.qzz.io' ||
+      host.endsWith('.jeliostarrdev.qzz.io')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeDownloadFilename(rawTitle: string): string {
+  const cleaned = rawTitle
+    .replace(/[^a-zA-Z0-9 ._-]+/g, '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .slice(0, 80);
+  const base = cleaned || 'MovieStream_Video';
+  return base.toLowerCase().endsWith('.mp4') ? base : `${base}.mp4`;
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const YOCINEMA_ORIGIN = 'https://api.yocinema.cc.cd';
@@ -514,6 +558,7 @@ export function createApiApp(): express.Express {
       provider: 'yocinema',
       mode: hasApiKey ? 'authenticated' : 'public',
       hasApiKey,
+      watermarkDownloadAvailable: FFMPEG_AVAILABLE,
     });
   });
 
@@ -1620,6 +1665,101 @@ export function createApiApp(): express.Express {
     } catch {
       res.status(502).end();
     }
+  });
+
+  app.get('/api/catalog/download-watermarked', (req, res) => {
+    if (!FFMPEG_AVAILABLE) {
+      res.status(501).json({ error: 'Watermarked download is unavailable in this environment.' });
+      return;
+    }
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl || !isAllowedVideoDownloadUrl(rawUrl)) {
+      res.status(400).json({ error: 'Invalid video download URL.' });
+      return;
+    }
+    if (activeWatermarkJobs >= MAX_CONCURRENT_WATERMARKS) {
+      res.status(429).json({ error: 'Too many downloads processing right now. Please try again shortly.' });
+      return;
+    }
+
+    const fileName = sanitizeDownloadFilename(String(req.query.title || 'MovieStream_Video'));
+    activeWatermarkJobs += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      activeWatermarkJobs = Math.max(0, activeWatermarkJobs - 1);
+    };
+
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const ffmpegArgs = [
+      '-hide_banner',
+      '-loglevel', 'error',
+      '-reconnect', '1',
+      '-reconnect_streamed', '1',
+      '-reconnect_delay_max', '5',
+      '-i', rawUrl,
+      '-i', WATERMARK_BADGE_PATH,
+      '-filter_complex', '[1:v][0:v]scale2ref=w=iw*0.14:h=ow/mdar[wm][vid];[vid][wm]overlay=W-w-20:20:format=auto[out]',
+      '-map', '[out]',
+      '-map', '0:a?',
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '23',
+      '-pix_fmt', 'yuv420p',
+      '-c:a', 'copy',
+      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+      '-f', 'mp4',
+      'pipe:1',
+    ];
+
+    const proc = spawn('ffmpeg', ffmpegArgs, { shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+    let errBuf = '';
+
+    proc.stderr.on('data', (chunk: Buffer) => {
+      if (errBuf.length < 1024) {
+        errBuf += chunk.toString('utf8');
+      }
+    });
+
+    proc.stdout.pipe(res);
+
+    const killProc = () => {
+      if (!proc.killed) {
+        try {
+          proc.kill('SIGKILL');
+        } catch {
+          // Ignore kill errors
+        }
+      }
+    };
+
+    req.on('close', () => {
+      if (!res.writableEnded) {
+        killProc();
+      }
+      release();
+    });
+
+    proc.on('error', () => {
+      release();
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Unable to start video watermarking.' });
+      } else {
+        res.end();
+      }
+    });
+
+    proc.on('close', (code) => {
+      release();
+      if (code !== 0 && !res.headersSent) {
+        res.status(502).json({ error: errBuf.trim() || 'Unable to process watermarked download.' });
+      }
+    });
   });
 
   app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

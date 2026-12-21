@@ -150,5 +150,6 @@ export interface MediaStatusResponse {
   provider?: string;
   mode?: 'authenticated' | 'public';
   hasApiKey?: boolean;
+  watermarkDownloadAvailable?: boolean;
   error?: string;
 }

@@ -40,6 +40,7 @@ import {
   getCatalogCaptions,
   getCatalogDetail,
   getCatalogEpisodes,
+  getCatalogStatus,
   getCatalogStreams,
   isSafeHttpsUrl,
 } from '../services/catalog';
@@ -152,6 +153,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   );
   const [isMuted, setIsMuted] = useState(false);
   const [corsDisabledUrls, setCorsDisabledUrls] = useState<Set<string>>(() => new Set());
+  const [watermarkDownloadAvailable, setWatermarkDownloadAvailable] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(prefs.defaultPlaybackSpeed);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -197,6 +199,14 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
     markedCompleteForKeyRef.current = '';
     autoPlayedUrlRef.current = '';
   }, [initialItem.subject_id, initialItem.detail_path, initialItem.subject_type, initialSeason, initialEpisode]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getCatalogStatus(controller.signal)
+      .then((status) => setWatermarkDownloadAvailable(Boolean(status.watermarkDownloadAvailable)))
+      .catch(() => setWatermarkDownloadAvailable(false));
+    return () => controller.abort();
+  }, []);
 
   const copyText = useCallback(async (text: string, key: string) => {
     try {
@@ -1230,6 +1240,18 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                   )}
                 </video>
 
+                {/* Embedded MovieStream logo bug (top-right, visible in fullscreen too) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-3 z-20 select-none rounded-md bg-white/90 px-2 py-1 shadow-lg ring-1 ring-black/10 backdrop-blur-sm sm:right-4 sm:top-4 sm:px-2.5"
+                >
+                  <img
+                    src="/assets/aistudio/MovieStream_Watch_Stream_Enjoy_Logo_cadd16dd.png"
+                    alt="MovieStream"
+                    className="h-5 w-auto object-contain sm:h-6 md:h-7"
+                  />
+                </div>
+
                 {videoPlaybackError && (
                   <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060709]/95 px-6 text-center backdrop-blur-sm">
                     <div className="max-w-lg space-y-3">
@@ -1570,16 +1592,30 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {safeVideoUrl && (
-            <a
-              href={isSafeHttpsUrl(activeStream?.download_url) || safeVideoUrl}
-              download
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#060709] shadow-md shadow-amber-500/20 transition-colors hover:bg-amber-400"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download
-            </a>
-          )}
+          {safeVideoUrl && (() => {
+            const directDownloadUrl = isSafeHttpsUrl(activeStream?.download_url) || safeVideoUrl;
+            const fileBase = isLikelySeries
+              ? `${displayTitle}-S${String(effectiveSeason).padStart(2, '0')}E${String(effectiveEpisode).padStart(2, '0')}-MovieStream`
+              : `${displayTitle}-MovieStream`;
+            const downloadHref = watermarkDownloadAvailable
+              ? `/api/catalog/download-watermarked?url=${encodeURIComponent(directDownloadUrl)}&title=${encodeURIComponent(fileBase)}`
+              : directDownloadUrl;
+            return (
+              <a
+                href={downloadHref}
+                download
+                title={
+                  watermarkDownloadAvailable
+                    ? 'Download video with MovieStream logo embedded'
+                    : 'Download video'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#060709] shadow-md shadow-amber-500/20 transition-colors hover:bg-amber-400"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download
+              </a>
+            );
+          })()}
           {safeVideoUrl && (
             <button
               type="button"
