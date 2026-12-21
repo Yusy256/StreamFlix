@@ -470,7 +470,7 @@ export default function App() {
         value={filters.sort}
         onChange={(e) => onChange({ ...filters, sort: e.target.value as CatalogSort })}
         aria-label="Sort"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+        className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
       >
         {SORT_OPTIONS.map((o) => (
           <option key={o.value} value={o.value}>
@@ -482,7 +482,7 @@ export default function App() {
         value={filters.genre}
         onChange={(e) => onChange({ ...filters, genre: e.target.value })}
         aria-label="Genre"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+        className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
       >
         {genreOptions.map((g) => (
           <option key={g} value={g}>
@@ -495,7 +495,7 @@ export default function App() {
           value={filters.vj}
           onChange={(e) => onChange({ ...filters, vj: e.target.value })}
           aria-label="VJ Translator"
-          className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+          className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
         >
           {vjOptions.map((v) => (
             <option key={v} value={v}>
@@ -508,7 +508,7 @@ export default function App() {
         value={filters.year}
         onChange={(e) => onChange({ ...filters, year: e.target.value })}
         aria-label="Year"
-        className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+        className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
       >
         {YEAR_OPTIONS.map((y) => (
           <option key={y} value={y}>
@@ -539,7 +539,7 @@ export default function App() {
     return (
       <section>
         <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
-          <h2 className="text-lg font-semibold tracking-tight text-white">Continue Watching</h2>
+          <h2 className="text-xl font-semibold tracking-tight text-white">Continue Watching</h2>
           <span className="font-mono text-[11px] tabular-nums text-zinc-500">
             {filteredList.length} synced
           </span>
@@ -594,19 +594,19 @@ export default function App() {
   const userInitial = (user?.displayName || user?.email || 'M').slice(0, 1).toUpperCase();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#08090B] text-[#F4F4F5]">
-      {/* Sticky 3-Zone Header */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#08090B]/90 backdrop-blur-md">
-        <div className="flex h-15 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen flex-col bg-[#060709] text-[#F4F4F5]">
+      {/* Sticky Smoked-Glass Header */}
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#060709]/80 backdrop-blur-xl">
+        <div className="flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => {
               setSearchQuery(null);
               handleTabChange('home');
             }}
-            className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-white hover:opacity-85"
+            className="shrink-0 whitespace-nowrap text-lg font-extrabold tracking-[-0.03em] text-white transition-opacity hover:opacity-85"
           >
-            MovieStream
+            Movie<span className="text-amber-400">Stream</span>
           </button>
 
           <nav className="hidden items-center gap-6 md:flex">
@@ -631,7 +631,7 @@ export default function App() {
                 >
                   {nav.label}
                   {active && (
-                    <span className="absolute inset-x-0 -bottom-[19px] h-[2px] bg-amber-500" />
+                    <span className="absolute inset-x-0 -bottom-[20px] h-[2px] rounded-full bg-amber-400" />
                   )}
                 </button>
               );
@@ -647,7 +647,7 @@ export default function App() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 aria-label="Open profile settings"
-                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/12 bg-[#101319] pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:text-white"
+                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#0D0F14] pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/20 hover:text-white"
               >
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/25 text-[11px] font-bold text-amber-200">
                   {userInitial}
@@ -663,7 +663,7 @@ export default function App() {
                   type="button"
                   onClick={() => setSettingsOpen(true)}
                   aria-label="Open profile settings"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#101319] text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#0D0F14] text-zinc-300 transition-colors hover:border-white/20 hover:text-white"
                 >
                   <Settings className="h-4 w-4" />
                 </button>
@@ -671,7 +671,7 @@ export default function App() {
                   type="button"
                   disabled={authBusy}
                   onClick={() => void signInWithGoogle()}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400 disabled:opacity-60"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3 text-xs font-semibold text-[#060709] shadow-md shadow-amber-500/20 transition-colors hover:bg-amber-400 disabled:opacity-60"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   Sign in
@@ -834,7 +834,7 @@ export default function App() {
                           type="button"
                           disabled={moviesLoading}
                           onClick={() => void loadMovies(moviesPage + 1, moviesFilters, true)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#0D0F14] px-5 py-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-amber-400/40 hover:text-white disabled:opacity-50"
                         >
                           {moviesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                           Load More Movies
@@ -956,7 +956,7 @@ export default function App() {
                           type="button"
                           disabled={seriesLoading}
                           onClick={() => void loadSeries(seriesPage + 1, seriesFilters, true)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#0D0F14] px-5 py-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-amber-400/40 hover:text-white disabled:opacity-50"
                         >
                           {seriesLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                           Load More TV Series
@@ -982,7 +982,7 @@ export default function App() {
             <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">My List</h1>
             <div className="space-y-10">
               {!user ? (
-                <div className="rounded-xl border border-white/10 bg-[#0F1116] p-6 sm:flex sm:items-center sm:justify-between sm:gap-6">
+                <div className="rounded-xl border border-white/[0.08] bg-[#0D0F14]/90 p-6 backdrop-blur-md sm:flex sm:items-center sm:justify-between sm:gap-6">
                   <div className="flex items-start gap-3.5">
                     <Bookmark className="mt-0.5 h-6 w-6 shrink-0 text-amber-400" />
                     <div>
@@ -997,7 +997,7 @@ export default function App() {
                     type="button"
                     disabled={authBusy}
                     onClick={() => void signInWithGoogle()}
-                    className="mt-4 inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] hover:bg-amber-400 disabled:opacity-60 sm:mt-0"
+                    className="mt-4 inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#060709] shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60 sm:mt-0"
                   >
                     <LogIn className="h-4 w-4" />
                     Continue with Google
@@ -1008,7 +1008,7 @@ export default function App() {
                   {renderContinueSection()}
                   <section>
                     <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
-                      <h2 className="text-lg font-semibold tracking-tight text-white">Saved Titles</h2>
+                      <h2 className="text-xl font-semibold tracking-tight text-white">Saved Titles</h2>
                       <span className="font-mono text-[11px] tabular-nums text-zinc-500">
                         {seriesWatchlist.length} saved
                       </span>

@@ -29,8 +29,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#08090B] px-6 text-zinc-100">
-          <div className="max-w-md rounded-xl border border-white/10 bg-[#101319] p-6 text-center">
+        <div className="flex min-h-screen items-center justify-center bg-[#060709] px-6 text-zinc-100">
+          <div className="max-w-md rounded-xl border border-white/[0.08] bg-[#0D0F14] p-6 text-center shadow-2xl">
             <h1 className="font-display text-lg font-semibold text-white">
               Something went wrong
             </h1>
@@ -42,7 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="mt-5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#08090B] hover:bg-amber-400"
+              className="mt-5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#060709] hover:bg-amber-400"
             >
               Try Again
             </button>

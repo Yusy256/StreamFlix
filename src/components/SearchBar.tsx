@@ -83,7 +83,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       <div className="relative">
         <form
           onSubmit={handleFormSubmit}
-          className="flex items-center gap-2 rounded-xl border border-white/12 bg-[#101319] px-4 py-1 focus-within:border-amber-500"
+          className="flex items-center gap-2 rounded-xl bg-[#0D0F14]/90 px-4 py-1.5 backdrop-blur-md ring-1 ring-white/[0.06] transition-shadow focus-within:ring-amber-400/50"
         >
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
@@ -95,7 +95,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
               setShowSuggestions(true);
             }}
             placeholder={placeholder}
-            className="w-full bg-transparent py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
+            className="w-full bg-transparent py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
           />
           {value && (
             <button
@@ -105,7 +105,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                 setSuggestions([]);
                 onClear();
               }}
-              className="text-zinc-500 hover:text-zinc-200"
+              className="text-zinc-500 transition-colors hover:text-zinc-200"
               aria-label="Clear search"
             >
               <X className="h-4 w-4" />
@@ -113,14 +113,14 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           )}
           <button
             type="submit"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#060709] transition-colors hover:bg-amber-400"
           >
             Search
           </button>
         </form>
 
         {showSuggestions && suggestions.length > 0 && (
-          <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#11141B] shadow-2xl">
+          <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#0D0F14]/95 shadow-2xl backdrop-blur-xl">
             {suggestions.map((sug, i) => (
               <button
                 key={`${sug.title}-${sug.subject_id}-${i}`}

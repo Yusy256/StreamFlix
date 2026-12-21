@@ -795,7 +795,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               isSaved
                 ? 'border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
-                : 'border-white/10 bg-[#101319] text-zinc-200 hover:border-white/25 hover:text-white'
+                : 'border-white/[0.08] bg-[#0D0F14] text-zinc-200 hover:border-white/20 hover:text-white'
             }`}
           >
             {isSaved ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
@@ -810,7 +810,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               ambientGlow
                 ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                : 'border-white/10 bg-[#101319] text-zinc-400 hover:border-white/25 hover:text-white'
+                : 'border-white/[0.08] bg-[#0D0F14] text-zinc-400 hover:border-white/20 hover:text-white'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -861,17 +861,17 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             }`}
           >
             {loadingStreams ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#0C0E13] text-zinc-400">
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#060709] text-zinc-400">
                 <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
                 <p className="text-sm">Loading streams...</p>
               </div>
             ) : streamError ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#0C0E13] px-6 text-center">
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#060709] px-6 text-center">
                 <AlertTriangle className="h-7 w-7 text-amber-400" />
                 <p className="max-w-md text-sm text-zinc-200">{streamError}</p>
               </div>
             ) : !safeVideoUrl ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#0C0E13] px-6 text-center">
+              <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#060709] px-6 text-center">
                 {displayCover && (
                   <img
                     src={displayCover}
@@ -1051,7 +1051,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                 </video>
 
                 {videoPlaybackError && (
-                  <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0C0E13]/95 px-6 text-center backdrop-blur-sm">
+                  <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060709]/95 px-6 text-center backdrop-blur-sm">
                     <div className="max-w-lg space-y-3">
                       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
                         <AlertTriangle className="h-6 w-6" />
@@ -1078,14 +1078,14 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                     aria-label="Play video"
                     className="absolute inset-0 flex items-center justify-center bg-black/20 transition-opacity hover:bg-black/30"
                   >
-                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#08090B] shadow-2xl transition-transform hover:scale-105">
+                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/95 text-[#060709] shadow-2xl shadow-amber-500/25 transition-transform hover:scale-105 hover:bg-amber-400">
                       <Play className="ml-1 h-7 w-7 fill-current" />
                     </span>
                   </button>
                 )}
 
                 {resumedBanner !== null && (
-                  <div className="absolute left-4 top-4 z-20 flex items-center gap-3 rounded-lg border border-white/15 bg-black/80 px-3.5 py-2 text-xs text-zinc-100 backdrop-blur-md">
+                  <div className="absolute left-4 top-4 z-20 flex items-center gap-3 rounded-lg border border-white/10 bg-[#060709]/80 px-3.5 py-2 text-xs text-zinc-100 backdrop-blur-md">
                     <span>Resumed at {formatClockTime(resumedBanner)}</span>
                     <button
                       type="button"
@@ -1105,7 +1105,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
 
                 {nextCountdown !== null && nextEpisodeTarget && (
                   <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 px-6 backdrop-blur-sm">
-                    <div className="max-w-sm space-y-4 rounded-xl border border-white/15 bg-[#101319] p-6 text-center shadow-2xl">
+                    <div className="max-w-sm space-y-4 rounded-xl border border-white/10 bg-[#0D0F14]/95 p-6 text-center shadow-2xl backdrop-blur-xl">
                       <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-400">
                         Up next in {nextCountdown}s
                       </p>
@@ -1116,7 +1116,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                         <button
                           type="button"
                           onClick={goNextEpisode}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#08090B] hover:bg-zinc-200"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-[#060709] hover:bg-amber-400"
                         >
                           <Play className="h-3.5 w-3.5 fill-current" />
                           Play Next Now
@@ -1248,7 +1248,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                         className="rounded bg-white/10 px-1.5 py-1 font-mono text-[11px] text-zinc-100 focus:outline-none"
                       >
                         {SPEEDS.map((sp) => (
-                          <option key={sp} value={sp} className="bg-[#11141B]">
+                          <option key={sp} value={sp} className="bg-[#0D0F14]">
                             {sp}x
                           </option>
                         ))}
@@ -1280,7 +1280,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
 
       <div className="relative z-10 w-full px-4 sm:px-6 lg:px-8">
       {/* Controls Bar */}
-      <div className="relative z-10 mt-4 grid gap-3 rounded-xl bg-[#0F1116] p-4 lg:grid-cols-[1fr_auto] lg:items-center">
+      <div className="relative z-10 mt-4 grid gap-3 rounded-xl bg-[#0D0F14]/90 p-4 backdrop-blur-md lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="font-medium text-zinc-300">Quality</span>
@@ -1291,7 +1291,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                 setSelectedStreamUrl(e.target.value);
               }}
               disabled={streams.length === 0}
-              className="max-w-[270px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-amber-500 focus:outline-none disabled:opacity-50"
+              className="max-w-[270px] rounded-lg border border-white/[0.08] bg-[#141720] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-amber-400/60 focus:outline-none disabled:opacity-50"
             >
               {streams.length === 0 ? (
                 <option value="">No streams</option>
@@ -1315,7 +1315,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             <select
               value={selectedCaptionUrl}
               onChange={(e) => setSelectedCaptionUrl(e.target.value)}
-              className="max-w-[180px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className="max-w-[180px] rounded-lg border border-white/[0.08] bg-[#141720] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-400/60 focus:outline-none"
             >
               <option value="off">Subtitles Off ({captions.length})</option>
               {captions.map((cap) => (
@@ -1338,7 +1338,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                   setActiveDetailPath(e.target.value);
                 }}
                 aria-label="Audio track"
-                className="max-w-[180px] rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+                className="max-w-[180px] rounded-lg border border-white/[0.08] bg-[#141720] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-400/60 focus:outline-none"
               >
                 {!detail.dubs.some(
                   (d) => d.subject_id === (initialItem.detail_path || initialItem.subject_id)
@@ -1362,7 +1362,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             <a
               href={isSafeHttpsUrl(activeStream?.download_url) || safeVideoUrl}
               download
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#08090B] transition-colors hover:bg-amber-400"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#060709] shadow-md shadow-amber-500/20 transition-colors hover:bg-amber-400"
             >
               <Download className="h-3.5 w-3.5" />
               Download
@@ -1372,7 +1372,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             <button
               type="button"
               onClick={() => copyText(safeVideoUrl, 'streamUrl')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#171A22] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#141720] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white"
             >
               {copiedKey === 'streamUrl' ? (
                 <>
@@ -1409,7 +1409,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
         </div>
 
         {realSeasons.length > 0 && (
-          <aside className="rounded-xl bg-[#0F1116] p-4">
+          <aside className="rounded-xl bg-[#0D0F14]/90 p-4 backdrop-blur-md">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
                 <h2 className="font-display text-sm font-semibold text-white">Episodes</h2>
@@ -1452,7 +1452,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
               </div>
             </div>
 
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
               <div className="flex flex-wrap gap-1.5">
                 {realSeasons.map((s) => (
                   <button
@@ -1465,8 +1465,8 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                     }}
                     className={`rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
                       effectiveSeason === s.season
-                        ? 'bg-amber-500 font-semibold text-[#08090B]'
-                        : 'bg-[#171A22] text-zinc-400 hover:text-white'
+                        ? 'bg-amber-500 font-semibold text-[#060709]'
+                        : 'bg-[#141720] text-zinc-400 hover:text-white'
                     }`}
                   >
                     S{s.season}
@@ -1479,7 +1479,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
                   isEpisodeWatched(activeSubjectId, effectiveSeason, effectiveEpisode)
                     ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                    : 'bg-[#171A22] text-zinc-400 hover:text-white'
+                    : 'bg-[#141720] text-zinc-400 hover:text-white'
                 }`}
               >
                 <CheckCircle2 className="h-3 w-3" />
@@ -1507,17 +1507,17 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                     aria-label={`Episode ${epNum}${epTitle}${watched ? ' (watched)' : ''}`}
                     className={`relative rounded-md py-2 font-mono text-xs tabular-nums transition-colors ${
                       isActive
-                        ? 'bg-amber-500 font-semibold text-[#08090B]'
+                        ? 'bg-amber-500 font-semibold text-[#060709]'
                         : watched
                         ? 'bg-amber-500/15 text-amber-200 ring-1 ring-amber-500/30 hover:bg-amber-500/25'
-                        : 'bg-[#171A22] text-zinc-300 hover:bg-white/10 hover:text-white'
+                        : 'bg-[#141720] text-zinc-300 hover:bg-white/10 hover:text-white'
                     }`}
                   >
                     {epNum}
                     {watched && (
                       <Check
                         className={`absolute right-1 top-1 h-2.5 w-2.5 stroke-[3] ${
-                          isActive ? 'text-[#08090B]' : 'text-amber-400'
+                          isActive ? 'text-[#060709]' : 'text-amber-400'
                         }`}
                       />
                     )}

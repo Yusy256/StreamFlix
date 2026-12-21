@@ -157,7 +157,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
     if (hasCover) {
       return (
-        <div className="relative h-full w-full overflow-hidden bg-[#0D1016]">
+        <div className="relative h-full w-full overflow-hidden bg-[#060709]">
           <img
             src={coverUrl!}
             alt=""
@@ -184,14 +184,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
 
     return (
-      <div className="h-full w-full bg-gradient-to-br from-[#171B26] via-[#0E1118] to-[#08090B]" />
+      <div className="h-full w-full bg-gradient-to-br from-[#141720] via-[#0B0D12] to-[#060709]" />
     );
   };
 
   const renderHeroSection = () => {
     if (loading && slides.length === 0) {
       return (
-        <section className="relative h-[380px] w-full animate-pulse overflow-hidden bg-[#101319] sm:h-[440px] lg:h-[500px]">
+        <section className="relative h-[380px] w-full animate-pulse overflow-hidden bg-[#0D0F14] sm:h-[440px] lg:h-[500px]">
           <div className="flex h-full flex-col justify-end p-6 sm:p-10">
             <div className="h-3 w-32 rounded bg-white/10" />
             <div className="mt-3 h-10 w-2/3 max-w-md rounded bg-white/10" />
@@ -237,7 +237,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
         onBlur={() => setIsHovered(false)}
-        className="group relative h-[380px] w-full overflow-hidden bg-[#0D1016] sm:h-[440px] lg:h-[500px]"
+        className="group relative h-[380px] w-full overflow-hidden bg-[#060709] sm:h-[440px] lg:h-[500px]"
       >
         {/* Cross-fading Slides */}
         {slides.map((slide, idx) => {
@@ -258,11 +258,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         {/* Measured Contrast Scrims */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#08090B]/95 via-[#08090B]/65 to-[#08090B]/15"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#060709]/95 via-[#060709]/65 to-[#060709]/10"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#08090B]/95 via-transparent to-[#08090B]/25"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#060709] via-transparent to-[#060709]/25"
         />
 
         {/* Foreground Content */}
@@ -279,7 +279,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     type="button"
                     onClick={() => setIsPaused((p) => !p)}
                     aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#060709]/65 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-[#060709]/90 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
                   </button>
@@ -288,7 +288,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous featured series"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#060709]/65 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-[#060709]/90 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -296,7 +296,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   type="button"
                   onClick={goNext}
                   aria-label="Next featured series"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#060709]/65 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-[#060709]/90 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -306,7 +306,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className={hasBanner ? 'max-w-xl' : 'max-w-xl lg:max-w-lg'}>
-              <h1 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+              <h1 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.85rem]">
                 {currentHero.title}
               </h1>
 
@@ -320,7 +320,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlay(currentHero)}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#060709] shadow-lg shadow-amber-500/20 transition-all hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Play Now
@@ -328,10 +328,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSave(currentHero)}
-                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     isSaved
                       ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
-                      : 'border-white/20 bg-black/40 text-zinc-100 hover:border-white/35 hover:bg-black/60'
+                      : 'border-white/15 bg-[#060709]/55 text-zinc-100 hover:border-white/30 hover:bg-[#060709]/80'
                   }`}
                 >
                   {isSaved ? (
@@ -393,9 +393,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="animate-pulse">
-          <div className="aspect-[3/4] w-full rounded-lg bg-[#12141A]" />
-          <div className="mt-2.5 h-3.5 w-3/4 rounded bg-[#12141A]" />
-          <div className="mt-1.5 h-3 w-1/2 rounded bg-[#12141A]" />
+          <div className="aspect-[3/4] w-full rounded-xl bg-[#0D0F14]" />
+          <div className="mt-2.5 h-3.5 w-3/4 rounded bg-[#0D0F14]" />
+          <div className="mt-1.5 h-3 w-1/2 rounded bg-[#0D0F14]" />
         </div>
       ))}
     </div>
@@ -411,13 +411,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   ) => (
     <section aria-labelledby={id}>
       <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
-        <h2 id={id} className="text-lg font-semibold tracking-tight text-white">
+        <h2 id={id} className="text-xl font-semibold tracking-tight text-white">
           {title}
         </h2>
         <button
           type="button"
           onClick={onViewAll}
-          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-amber-400"
         >
           View all
           <ArrowRight className="h-3.5 w-3.5" />

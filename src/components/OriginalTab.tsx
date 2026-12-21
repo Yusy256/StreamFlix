@@ -342,9 +342,9 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="animate-pulse">
-          <div className="aspect-[3/4] w-full rounded-lg bg-[#12141A]" />
-          <div className="mt-2.5 h-3.5 w-3/4 rounded bg-[#12141A]" />
-          <div className="mt-1.5 h-3 w-1/2 rounded bg-[#12141A]" />
+          <div className="aspect-[3/4] w-full rounded-xl bg-[#0D0F14]" />
+          <div className="mt-2.5 h-3.5 w-3/4 rounded bg-[#0D0F14]" />
+          <div className="mt-1.5 h-3 w-1/2 rounded bg-[#0D0F14]" />
         </div>
       ))}
     </div>
@@ -353,7 +353,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
   const renderHeroSection = () => {
     if (dashLoading && slides.length === 0) {
       return (
-        <section className="relative h-[380px] w-full animate-pulse overflow-hidden bg-[#101319] sm:h-[440px] lg:h-[500px]">
+        <section className="relative h-[380px] w-full animate-pulse overflow-hidden bg-[#0D0F14] sm:h-[440px] lg:h-[500px]">
           <div className="flex h-full flex-col justify-end p-6 sm:p-10">
             <div className="h-3 w-32 rounded bg-white/10" />
             <div className="mt-3 h-10 w-2/3 max-w-md rounded bg-white/10" />
@@ -396,7 +396,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
         onBlur={() => setIsHovered(false)}
-        className="group relative h-[420px] w-full overflow-hidden bg-[#08090B] sm:h-[460px] lg:h-[520px]"
+        className="group relative h-[420px] w-full overflow-hidden bg-[#060709] sm:h-[460px] lg:h-[520px]"
       >
         {/* Cross-fading Ambient Backdrop + Full-Height Right Poster */}
         {slides.map((slide, idx) => {
@@ -414,7 +414,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               }`}
             >
               {hasCover ? (
-                <div className="relative h-full w-full overflow-hidden bg-[#08090B]">
+                <div className="relative h-full w-full overflow-hidden bg-[#060709]">
                   {/* Soft ambient color fill across the wide banner */}
                   <img
                     src={coverUrl!}
@@ -463,13 +463,13 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                       {/* Seamless left edge fade into dark hero canvas */}
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#08090B] via-[#08090B]/55 to-transparent"
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#060709] via-[#060709]/55 to-transparent"
                       />
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="h-full w-full bg-gradient-to-br from-[#171B26] via-[#0E1118] to-[#08090B]" />
+                <div className="h-full w-full bg-gradient-to-br from-[#141720] via-[#0B0D12] to-[#060709]" />
               )}
             </div>
           );
@@ -478,11 +478,11 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         {/* Contrast Scrims (keep left text razor-sharp and blend bottom edge smoothly) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#08090B] via-[#08090B]/80 to-transparent md:w-[68%]"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#060709] via-[#060709]/80 to-transparent md:w-[68%]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-gradient-to-t from-[#08090B] via-[#08090B]/55 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-gradient-to-t from-[#060709] via-[#060709]/55 to-transparent"
         />
 
         {/* Foreground Content (entirely on the left so the poster on the right stays unobstructed) */}
@@ -499,7 +499,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                     type="button"
                     onClick={() => setIsPaused((p) => !p)}
                     aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#060709]/65 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-[#060709]/90 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
                   </button>
@@ -508,7 +508,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                   type="button"
                   onClick={() => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)}
                   aria-label="Previous featured title"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#060709]/65 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-[#060709]/90 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -516,7 +516,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                   type="button"
                   onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
                   aria-label="Next featured title"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#060709]/65 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-[#060709]/90 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -539,7 +539,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               <button
                 type="button"
                 onClick={() => onSelect(currentHero)}
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#060709] shadow-lg shadow-amber-500/20 transition-all hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 <Play className="h-4 w-4 fill-current" />
                 Play Now
@@ -547,10 +547,10 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleSave(currentHero)}
-                className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                   isSaved
                     ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
-                    : 'border-white/20 bg-black/45 text-zinc-100 hover:border-white/35 hover:bg-black/65'
+                    : 'border-white/15 bg-[#060709]/55 text-zinc-100 hover:border-white/30 hover:bg-[#060709]/80'
                 }`}
               >
                 {isSaved ? (
@@ -617,14 +617,14 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
   ) => (
     <section aria-labelledby={id}>
       <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
-        <h2 id={id} className="text-lg font-semibold tracking-tight text-white">
+        <h2 id={id} className="text-xl font-semibold tracking-tight text-white">
           {title}
         </h2>
         {onViewAll && (
           <button
             type="button"
             onClick={onViewAll}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-amber-400"
           >
             View all
             <ArrowRight className="h-3.5 w-3.5" />
@@ -684,7 +684,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
             e.preventDefault();
             void executeSearch(searchInput);
           }}
-          className="flex items-center gap-2 rounded-xl bg-[#101319] px-3.5 py-2.5 focus-within:ring-1 focus-within:ring-amber-500/70"
+          className="flex items-center gap-2 rounded-xl bg-[#0D0F14]/90 px-3.5 py-2.5 ring-1 ring-white/[0.06] backdrop-blur-md transition-all focus-within:ring-amber-400/50"
         >
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
@@ -715,14 +715,14 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
           )}
           <button
             type="submit"
-            className="shrink-0 rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-[#08090B] hover:bg-amber-400"
+            className="shrink-0 rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-[#060709] transition-colors hover:bg-amber-400"
           >
             Search
           </button>
         </form>
 
         {showSuggest && suggestions.length > 0 && (
-          <div className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-white/10 bg-[#101319] shadow-2xl">
+          <div className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#0D0F14]/95 shadow-2xl backdrop-blur-xl">
             {suggestions.map((s, idx) => (
               <button
                 key={`${s.title}-${idx}`}
@@ -880,7 +880,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               value={sort}
               onChange={(e) => setSort(e.target.value as OriginalSortOption)}
               aria-label="Sort"
-              className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
             >
               {sortOptions.map((s) => (
                 <option key={s} value={s}>
@@ -893,7 +893,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               value={genre}
               onChange={(e) => setGenre(e.target.value)}
               aria-label="Genre"
-              className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
             >
               <option value="ALL">All Genres</option>
               {genreOptions.map((g) => (
@@ -907,7 +907,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               value={country}
               onChange={(e) => setCountry(e.target.value)}
               aria-label="Country"
-              className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
             >
               <option value="ALL">All Countries (excl. Nigeria)</option>
               {countryOptions.map((c) => (
@@ -921,7 +921,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               value={year}
               onChange={(e) => setYear(e.target.value)}
               aria-label="Year"
-              className="rounded-lg border border-white/10 bg-[#101319] px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className="rounded-lg border border-white/[0.08] bg-[#0D0F14] px-3 py-1.5 text-xs text-zinc-100 transition-colors focus:border-amber-400/60 focus:outline-none"
             >
               <option value="ALL">All Years</option>
               {yearOptions.map((y) => (
@@ -979,7 +979,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                     type="button"
                     disabled={loading}
                     onClick={() => void loadBrowse(viewMode, page + 1, true)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#11141B] px-5 py-2.5 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#0D0F14] px-5 py-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-amber-400/40 hover:text-white disabled:opacity-50"
                   >
                     {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     Load More

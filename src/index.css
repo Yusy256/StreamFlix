@@ -12,14 +12,23 @@
     --font-display: "Manrope", system-ui, sans-serif;
     --font-sans: "Manrope", system-ui, sans-serif;
     --font-mono: "Manrope", system-ui, sans-serif;
+    color-scheme: dark;
   }
 
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #08090b;
+    background-color: #060709;
+    background-image: radial-gradient(
+      ellipse 85% 42% at 50% -12%,
+      rgba(245, 158, 11, 0.055),
+      transparent 70%
+    );
+    background-attachment: fixed;
     color: #f4f4f5;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1,
@@ -41,6 +50,30 @@
   *:focus-visible {
     outline: 2px solid #f59e0b;
     outline-offset: 2px;
+  }
+
+  /* Sleek obsidian scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(245, 158, 11, 0.45);
   }
 }
 
