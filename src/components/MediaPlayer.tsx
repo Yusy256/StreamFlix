@@ -60,6 +60,26 @@ interface MediaPlayerProps {
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const AUDIO_BOOST_STORAGE_KEY = 'cinesrc_audio_boost';
+const AUDIO_BOOST_OPTIONS = [
+  { value: 1, label: '100% Normal' },
+  { value: 1.5, label: '150% Boost' },
+  { value: 2, label: '200% Boost' },
+  { value: 2.5, label: '250% Boost' },
+  { value: 3, label: '300% Loud' },
+  { value: 4, label: '400% Max' },
+];
+
+function readSavedAudioBoost(): number {
+  try {
+    const raw = window.localStorage.getItem(AUDIO_BOOST_STORAGE_KEY);
+    const parsed = raw ? Number(raw) : NaN;
+    if (AUDIO_BOOST_OPTIONS.some((o) => o.value === parsed)) return parsed;
+  } catch {
+    // Ignore storage errors
+  }
+  return 1.5;
+}
 
 export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   initialItem,
@@ -127,7 +147,11 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [volume, setVolume] = useState(1);
+  const [audioBoost, setAudioBoost] = useState<number>(() =>
+    typeof window !== 'undefined' ? readSavedAudioBoost() : 1.5
+  );
   const [isMuted, setIsMuted] = useState(false);
+  const [corsDisabledUrls, setCorsDisabledUrls] = useState<Set<string>>(() => new Set());
   const [playbackRate, setPlaybackRate] = useState(prefs.defaultPlaybackSpeed);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -148,6 +172,11 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ambientCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const compressorRef = useRef<DynamicsCompressorNode | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
+  const connectedVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const lastSavedAtRef = useRef<number>(0);
   const resumedForKeyRef = useRef<string>('');
@@ -559,15 +588,152 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
     };
   }, [isPlaying, revealControls]);
 
+  const useCorsForVideo = Boolean(safeVideoUrl && !corsDisabledUrls.has(safeVideoUrl));
+
+  const syncAudioGain = useCallback(
+    (el: HTMLVideoElement | null, nextVolume: number, nextBoost: number, nextMuted: boolean) => {
+      if (!el) return;
+      const gainNode = gainNodeRef.current;
+      const isConnected = connectedVideoElRef.current === el && Boolean(gainNode);
+      if (isConnected && gainNode && audioCtxRef.current?.state === 'running') {
+        el.volume = 1;
+        el.muted = nextMuted;
+        const target = nextMuted ? 0 : nextVolume * nextBoost;
+        gainNode.gain.setTargetAtTime(target, audioCtxRef.current.currentTime, 0.02);
+      } else {
+        el.volume = Math.max(0, Math.min(1, nextVolume));
+        el.muted = nextMuted;
+      }
+    },
+    []
+  );
+
+  const ensureAudioBoostGraph = useCallback(
+    async (
+      nextVolume = volume,
+      nextBoost = audioBoost,
+      nextMuted = isMuted,
+      allowCreate = false
+    ) => {
+      const el = videoRef.current;
+      if (!el || !useCorsForVideo) {
+        syncAudioGain(el, nextVolume, nextBoost, nextMuted);
+        return;
+      }
+      if (!allowCreate && nextBoost <= 1 && !audioCtxRef.current) {
+        syncAudioGain(el, nextVolume, nextBoost, nextMuted);
+        return;
+      }
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+
+        let ctx = audioCtxRef.current;
+        if (!ctx || ctx.state === 'closed') {
+          ctx = new AudioCtx();
+          const compressor = ctx.createDynamicsCompressor();
+          compressor.threshold.value = -18;
+          compressor.knee.value = 24;
+          compressor.ratio.value = 6;
+          compressor.attack.value = 0.005;
+          compressor.release.value = 0.15;
+
+          const gain = ctx.createGain();
+          compressor.connect(gain);
+          gain.connect(ctx.destination);
+
+          audioCtxRef.current = ctx;
+          compressorRef.current = compressor;
+          gainNodeRef.current = gain;
+        }
+
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+        // Only attach MediaElementSource when AudioContext is genuinely running so browsers never mute the video
+        if (ctx.state !== 'running' || !compressorRef.current || !gainNodeRef.current) {
+          syncAudioGain(el, nextVolume, nextBoost, nextMuted);
+          return;
+        }
+
+        if (connectedVideoElRef.current !== el) {
+          try {
+            sourceNodeRef.current?.disconnect();
+          } catch {
+            // Ignore disconnect errors
+          }
+          const source = ctx.createMediaElementSource(el);
+          source.connect(compressorRef.current);
+          sourceNodeRef.current = source;
+          connectedVideoElRef.current = el;
+        }
+
+        syncAudioGain(el, nextVolume, nextBoost, nextMuted);
+      } catch {
+        syncAudioGain(el, nextVolume, nextBoost, nextMuted);
+      }
+    },
+    [audioBoost, isMuted, syncAudioGain, useCorsForVideo, volume]
+  );
+
+  // Sync live volume/boost/mute updates
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AUDIO_BOOST_STORAGE_KEY, String(audioBoost));
+    } catch {
+      // Ignore storage errors
+    }
+    syncAudioGain(videoRef.current, volume, audioBoost, isMuted);
+  }, [volume, audioBoost, isMuted, syncAudioGain]);
+
+  // Unlock & attach Web Audio boost on first user interaction whenever boost > 100%
+  useEffect(() => {
+    if (!safeVideoUrl || !useCorsForVideo || audioBoost <= 1) return;
+    const onGesture = () => {
+      void ensureAudioBoostGraph(volume, audioBoost, isMuted, true);
+    };
+    window.addEventListener('pointerdown', onGesture, { passive: true });
+    window.addEventListener('keydown', onGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onGesture);
+      window.removeEventListener('keydown', onGesture);
+    };
+  }, [safeVideoUrl, useCorsForVideo, audioBoost, volume, isMuted, ensureAudioBoostGraph]);
+
+  // Close AudioContext cleanly on unmount
+  useEffect(() => {
+    return () => {
+      try {
+        sourceNodeRef.current?.disconnect();
+      } catch {
+        // Ignore
+      }
+      connectedVideoElRef.current = null;
+      sourceNodeRef.current = null;
+      compressorRef.current = null;
+      gainNodeRef.current = null;
+      const ctx = audioCtxRef.current;
+      audioCtxRef.current = null;
+      if (ctx && ctx.state !== 'closed') {
+        void ctx.close().catch(() => {});
+      }
+    };
+  }, []);
+
   const togglePlay = useCallback(() => {
     const el = videoRef.current;
     if (!el) return;
+    if (audioBoost > 1) {
+      void ensureAudioBoostGraph(volume, audioBoost, isMuted, true);
+    }
     if (el.paused) {
       void el.play().catch(() => {});
     } else {
       el.pause();
     }
-  }, []);
+  }, [audioBoost, ensureAudioBoostGraph, isMuted, volume]);
 
   const seekBy = useCallback(
     (delta: number) => {
@@ -582,9 +748,11 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
   const toggleMute = useCallback(() => {
     const el = videoRef.current;
     if (!el) return;
-    el.muted = !el.muted;
-    setIsMuted(el.muted);
-  }, []);
+    const nextMuted = !isMuted;
+    el.muted = nextMuted;
+    setIsMuted(nextMuted);
+    syncAudioGain(el, volume, audioBoost, nextMuted);
+  }, [audioBoost, isMuted, syncAudioGain, volume]);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -893,9 +1061,10 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
             ) : (
               <>
                 <video
-                  key={safeVideoUrl}
+                  key={`${safeVideoUrl}:${useCorsForVideo ? 'cors' : 'nocors'}`}
                   ref={videoRef}
                   src={isHlsStream ? undefined : safeVideoUrl}
+                  crossOrigin={useCorsForVideo ? 'anonymous' : undefined}
                   poster={displayCover ?? undefined}
                   playsInline
                   autoPlay
@@ -905,6 +1074,9 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                   onPlay={() => {
                     setIsPlaying(true);
                     setNextCountdown(null);
+                    if (audioCtxRef.current?.state === 'running' && audioBoost > 1) {
+                      void ensureAudioBoostGraph(volume, audioBoost, isMuted, false);
+                    }
                   }}
                   onPlaying={() => {
                     setVideoLoading(false);
@@ -926,8 +1098,7 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                   onLoadedMetadata={(e) => {
                     const el = e.currentTarget;
                     setDuration(Number.isFinite(el.duration) ? el.duration : 0);
-                    el.volume = volume;
-                    el.muted = isMuted;
+                    syncAudioGain(el, volume, audioBoost, isMuted);
                     el.playbackRate = playbackRate;
 
                     const key = `${activeSubjectId}:${effectiveSeason}:${effectiveEpisode}`;
@@ -1031,6 +1202,15 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                     }
                   }}
                   onError={() => {
+                    if (useCorsForVideo && safeVideoUrl) {
+                      setCorsDisabledUrls((prev) => {
+                        const next = new Set(prev);
+                        next.add(safeVideoUrl);
+                        return next;
+                      });
+                      setVideoPlaybackError(null);
+                      return;
+                    }
                     setVideoLoading(false);
                     setVideoPlaybackError('Unable to play this media stream.');
                   }}
@@ -1223,16 +1403,26 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                           value={isMuted ? 0 : volume}
                           onChange={(e) => {
                             const v = Number(e.target.value);
+                            const nextMuted = v === 0;
                             setVolume(v);
-                            setIsMuted(v === 0);
-                            if (videoRef.current) {
-                              videoRef.current.volume = v;
-                              videoRef.current.muted = v === 0;
+                            setIsMuted(nextMuted);
+                            syncAudioGain(videoRef.current, v, audioBoost, nextMuted);
+                            if (audioBoost > 1 && !nextMuted) {
+                              void ensureAudioBoostGraph(v, audioBoost, nextMuted, true);
                             }
                           }}
                           aria-label="Volume"
                           className="hidden h-1 w-16 cursor-pointer accent-amber-500 sm:block"
                         />
+                        {!isMuted && volume > 0 && (
+                          <span
+                            className={`hidden font-mono text-[10px] tabular-nums sm:inline ${
+                              audioBoost > 1 ? 'text-amber-400' : 'text-zinc-400'
+                            }`}
+                          >
+                            {Math.round(volume * audioBoost * 100)}%
+                          </span>
+                        )}
                       </div>
 
                       <span className="font-mono text-[11px] tabular-nums text-zinc-300">
@@ -1322,6 +1512,28 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                 <option key={cap.id + cap.url} value={cap.url}>
                   {cap.language}
                   {cap.code ? ` (${cap.code})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex items-center gap-2 text-xs text-zinc-400">
+            <Volume2 className={`h-3.5 w-3.5 ${audioBoost > 1 ? 'text-amber-400' : 'text-zinc-400'}`} />
+            <span className="font-medium text-zinc-300">Sound</span>
+            <select
+              value={String(audioBoost)}
+              onChange={(e) => {
+                const nextBoost = Number(e.target.value);
+                setAudioBoost(nextBoost);
+                setIsMuted(false);
+                void ensureAudioBoostGraph(volume, nextBoost, false, true);
+              }}
+              aria-label="Sound boost"
+              className="rounded-lg border border-white/[0.08] bg-[#141720] px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-amber-400/60 focus:outline-none"
+            >
+              {AUDIO_BOOST_OPTIONS.map((opt) => (
+                <option key={opt.value} value={String(opt.value)}>
+                  {opt.label}
                 </option>
               ))}
             </select>
