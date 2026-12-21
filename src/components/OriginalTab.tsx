@@ -396,8 +396,9 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
         onBlur={() => setIsHovered(false)}
-        className="group relative h-[380px] w-full overflow-hidden bg-[#0D1016] sm:h-[440px] lg:h-[500px]"
+        className="group relative h-[420px] w-full overflow-hidden bg-[#08090B] sm:h-[460px] lg:h-[520px]"
       >
+        {/* Cross-fading Ambient Backdrop + Full-Height Right Poster */}
         {slides.map((slide, idx) => {
           const isActive = idx === activeSlide;
           const coverUrl = isSafeHttpsUrl(slide.cover);
@@ -413,15 +414,59 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
               }`}
             >
               {hasCover ? (
-                <div className="relative h-full w-full overflow-hidden bg-[#0D1016]">
+                <div className="relative h-full w-full overflow-hidden bg-[#08090B]">
+                  {/* Soft ambient color fill across the wide banner */}
                   <img
                     src={coverUrl!}
                     alt=""
                     aria-hidden="true"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    className="h-full w-full scale-110 object-cover object-center opacity-40 blur-2xl"
+                    className="h-full w-full scale-110 object-cover object-center opacity-35 blur-3xl"
                   />
+
+                  {/* Mobile: crisp full-bleed poster */}
+                  <img
+                    src={coverUrl!}
+                    alt={slide.title}
+                    referrerPolicy="no-referrer"
+                    loading={isActive ? 'eager' : 'lazy'}
+                    decoding="async"
+                    onError={() =>
+                      setFailedHeroIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(slideKey);
+                        return next;
+                      })
+                    }
+                    className="absolute inset-0 h-full w-full object-cover object-top opacity-60 md:hidden"
+                  />
+
+                  {/* Desktop: sharp unobstructed poster spanning 100% hero height flush right */}
+                  <div className="absolute inset-y-0 right-0 hidden h-full w-[58%] md:flex md:justify-end lg:w-[50%]">
+                    <div className="relative h-full w-full overflow-hidden">
+                      <img
+                        src={coverUrl!}
+                        alt={slide.title}
+                        referrerPolicy="no-referrer"
+                        loading={isActive ? 'eager' : 'lazy'}
+                        decoding="async"
+                        onError={() =>
+                          setFailedHeroIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(slideKey);
+                            return next;
+                          })
+                        }
+                        className="h-full w-full object-cover object-top"
+                      />
+                      {/* Seamless left edge fade into dark hero canvas */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#08090B] via-[#08090B]/55 to-transparent"
+                      />
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="h-full w-full bg-gradient-to-br from-[#171B26] via-[#0E1118] to-[#08090B]" />
@@ -430,17 +475,19 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
           );
         })}
 
+        {/* Contrast Scrims (keep left text razor-sharp and blend bottom edge smoothly) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#08090B]/95 via-[#08090B]/65 to-[#08090B]/15"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#08090B] via-[#08090B]/80 to-transparent md:w-[68%]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#08090B]/95 via-transparent to-[#08090B]/25"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-gradient-to-t from-[#08090B] via-[#08090B]/55 to-transparent"
         />
 
-        <div className="relative z-20 flex h-full flex-col justify-between p-6 sm:p-10">
-          <div className="flex items-center justify-between gap-4">
+        {/* Foreground Content (entirely on the left so the poster on the right stays unobstructed) */}
+        <div className="relative z-20 flex h-full w-full flex-col justify-between p-6 sm:p-10 md:w-[62%] lg:w-[56%]">
+          <div className="flex items-center gap-4">
             <span className="font-mono text-xs tabular-nums text-zinc-300/90">
               Featured {String(activeSlide + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
             </span>
@@ -452,7 +499,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                     type="button"
                     onClick={() => setIsPaused((p) => !p)}
                     aria-label={isPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                   >
                     {isPaused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
                   </button>
@@ -461,7 +508,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                   type="button"
                   onClick={() => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)}
                   aria-label="Previous featured title"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -469,7 +516,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
                   type="button"
                   onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
                   aria-label="Next featured title"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/50 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-zinc-200 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -477,114 +524,85 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
             )}
           </div>
 
-          <div className="my-4 flex min-h-0 flex-1 items-center justify-between gap-8">
-            <div className="max-w-xl lg:max-w-2xl">
-              <h2 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
-                {currentHero.title}
-              </h2>
+          <div className="my-auto max-w-xl py-4">
+            <h2 className="text-3xl font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[3rem]">
+              {currentHero.title}
+            </h2>
 
-              {metaParts.length > 0 && (
-                <p className="mt-3 font-mono text-xs tabular-nums text-zinc-300/90 sm:text-[13px]">
-                  {metaParts.join(' · ')}
-                </p>
-              )}
-
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onSelect(currentHero)}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  Play Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleSave(currentHero)}
-                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                    isSaved
-                      ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
-                      : 'border-white/20 bg-black/40 text-zinc-100 hover:border-white/35 hover:bg-black/60'
-                  }`}
-                >
-                  {isSaved ? (
-                    <>
-                      <BookmarkCheck className="h-4 w-4" />
-                      In My List
-                    </>
-                  ) : (
-                    <>
-                      <Bookmark className="h-4 w-4" />
-                      Save to List
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {(() => {
-              const activeCover = isSafeHttpsUrl(currentHero.cover);
-              const activeKey = currentHero.detail_path || currentHero.subject_id;
-              if (!activeCover || failedHeroIds.has(activeKey)) return null;
-              return (
-                <div className="hidden h-full max-h-[340px] shrink-0 items-center justify-end md:flex">
-                  <img
-                    key={`orig-hero-poster-${activeKey}`}
-                    src={activeCover}
-                    alt={currentHero.title}
-                    referrerPolicy="no-referrer"
-                    decoding="async"
-                    onError={() =>
-                      setFailedHeroIds((prev) => {
-                        const next = new Set(prev);
-                        next.add(activeKey);
-                        return next;
-                      })
-                    }
-                    className="h-full w-auto max-w-[240px] rounded-xl object-contain object-center shadow-2xl"
-                  />
-                </div>
-              );
-            })()}
-          </div>
-
-          <div className="flex items-center justify-end">
-            {slides.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Featured slides">
-                {slides.map((slide, idx) => {
-                  const isActive = idx === activeSlide;
-                  const slideKey = slide.detail_path || slide.subject_id;
-                  return (
-                    <button
-                      key={`orig-dot-${slideKey}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-label={`Show ${slide.title}`}
-                      onClick={() => setActiveSlide(idx)}
-                      className={`relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        isActive ? 'w-10 bg-white/25' : 'w-4 bg-white/25 hover:bg-white/45'
-                      }`}
-                    >
-                      {isActive && (
-                        <span
-                          key={`orig-prog-${slideKey}-${activeSlide}`}
-                          className="absolute inset-0 origin-left rounded-full bg-amber-400"
-                          style={
-                            effectivePaused
-                              ? { transform: 'scaleX(1)' }
-                              : {
-                                  animation: `hero-progress ${AUTO_SCROLL_INTERVAL_MS}ms linear forwards`,
-                                }
-                          }
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {metaParts.length > 0 && (
+              <p className="mt-3 font-mono text-xs tabular-nums text-zinc-300/90 sm:text-[13px]">
+                {metaParts.join(' · ')}
+              </p>
             )}
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onSelect(currentHero)}
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                Play Now
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleSave(currentHero)}
+                className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  isSaved
+                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
+                    : 'border-white/20 bg-black/45 text-zinc-100 hover:border-white/35 hover:bg-black/65'
+                }`}
+              >
+                {isSaved ? (
+                  <>
+                    <BookmarkCheck className="h-4 w-4" />
+                    In My List
+                  </>
+                ) : (
+                  <>
+                    <Bookmark className="h-4 w-4" />
+                    Save to List
+                  </>
+                )}
+              </button>
+            </div>
           </div>
+
+          {slides.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Featured slides">
+              {slides.map((slide, idx) => {
+                const isActive = idx === activeSlide;
+                const slideKey = slide.detail_path || slide.subject_id;
+                return (
+                  <button
+                    key={`orig-dot-${slideKey}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={`Show ${slide.title}`}
+                    onClick={() => setActiveSlide(idx)}
+                    className={`relative h-1.5 overflow-hidden rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      isActive ? 'w-10 bg-white/25' : 'w-4 bg-white/25 hover:bg-white/45'
+                    }`}
+                  >
+                    {isActive && (
+                      <span
+                        key={`orig-prog-${slideKey}-${activeSlide}`}
+                        className="absolute inset-0 origin-left rounded-full bg-amber-400"
+                        style={
+                          effectivePaused
+                            ? { transform: 'scaleX(1)' }
+                            : {
+                                animation: `hero-progress ${AUTO_SCROLL_INTERVAL_MS}ms linear forwards`,
+                              }
+                        }
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
     );

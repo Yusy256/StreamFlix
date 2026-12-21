@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bookmark, BookmarkCheck, Check, Play } from 'lucide-react';
 import type { MediaItem } from '../types/media';
 import { isSafeHttpsUrl } from '../services/catalog';
-import { prefetchStreamForItem } from '../services/streamPrefetch';
+import { isOriginalMediaItem, prefetchStreamForItem } from '../services/streamPrefetch';
 
 interface PosterCardProps {
   item: MediaItem;
@@ -44,6 +44,23 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   }, []);
 
   useEffect(() => cancelPrefetch, [cancelPrefetch]);
+
+  const isOriginal = isOriginalMediaItem(item);
+  const topRightLabel = (() => {
+    if (isOriginal) {
+      return item.subject_type === 2 || item.type === 'Series' ? 'TV Series' : 'Movie';
+    }
+    const rawVj = (item.vj_name || '').trim();
+    if (rawVj) {
+      return /^vj\b/i.test(rawVj) ? rawVj : `VJ ${rawVj}`;
+    }
+    const langMatch = (item.language || '').match(/\(([^)]+)\)/);
+    if (langMatch?.[1]) {
+      const name = langMatch[1].trim();
+      return /^vj\b/i.test(name) ? name : `VJ ${name}`;
+    }
+    return null;
+  })();
 
   const metaParts: string[] = [];
   if (subtitleLabel) {
@@ -113,10 +130,18 @@ export const PosterCard: React.FC<PosterCardProps> = ({
             </span>
           </div>
 
+          {topRightLabel && (
+            <span className="pointer-events-none absolute right-2 top-2 z-10 max-w-[68%] truncate rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-zinc-100 backdrop-blur-sm">
+              {topRightLabel}
+            </span>
+          )}
+
           {isWatched && (
             <div
               title="Watched"
-              className="absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[#08090B] shadow-md"
+              className={`absolute top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[#08090B] shadow-md ${
+                onToggleSave ? 'left-11' : 'left-2'
+              }`}
             >
               <Check className="h-3.5 w-3.5 stroke-[2.75]" />
             </div>
@@ -152,7 +177,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
             onToggleSave(item);
           }}
           aria-label={isSaved ? 'Remove from My List' : 'Save to My List'}
-          className={`absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-lg backdrop-blur-md transition-all ${
+          className={`absolute left-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-lg backdrop-blur-md transition-all ${
             isSaved
               ? 'bg-amber-500 text-[#08090B] opacity-100'
               : 'bg-black/55 text-zinc-200 opacity-0 hover:bg-black/80 hover:text-white group-hover:opacity-100 focus:opacity-100'
