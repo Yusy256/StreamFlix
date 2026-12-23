@@ -1170,8 +1170,8 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                         recordHistoryItem({
                           subjectId: activeSubjectId,
                           title: displayTitle,
-                          type: 'Series',
-                          subjectType: 2,
+                          type: isLikelySeries ? 'Series' : 'Movie',
+                          subjectType: isLikelySeries ? 2 : 1,
                           season: effectiveSeason,
                           episode: effectiveEpisode,
                           cover: displayCover,
@@ -1195,8 +1195,8 @@ export const MediaPlayer: React.FC<MediaPlayerProps> = ({
                     recordHistoryItem({
                       subjectId: activeSubjectId,
                       title: displayTitle,
-                      type: 'Series',
-                      subjectType: 2,
+                      type: isLikelySeries ? 'Series' : 'Movie',
+                      subjectType: isLikelySeries ? 2 : 1,
                       season: effectiveSeason,
                       episode: effectiveEpisode,
                       cover: displayCover,

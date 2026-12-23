@@ -437,7 +437,101 @@ export default function App() {
 
   const seriesWatchlist = useMemo(() => watchlist, [watchlist]);
 
-  const seriesWatchHistory = useMemo(() => watchHistory, [watchHistory]);
+  const isOriginalDetailPath = (dp?: string | null) =>
+    Boolean(dp && !/^[0-9a-fA-F]{24}$/.test(dp) && !/^\d{5,30}$/.test(dp));
+
+  const recentlyWatchedItems = useMemo(() => {
+    const byId = new Map<
+      string,
+      {
+        subjectId: string;
+        title: string;
+        type: 'Movie' | 'Series';
+        subjectType: 1 | 2;
+        season: number;
+        episode: number;
+        cover: string | null;
+        detailPath: string | null;
+        year: string | null;
+        imdbRating: string | null;
+        completed: boolean;
+        positionSec: number;
+        durationSec: number;
+        watchedAt: number;
+        fromLocalHistory: boolean;
+        fromCloudProgress: boolean;
+      }
+    >();
+
+    for (const h of watchHistory) {
+      if (!h.subjectId) continue;
+      byId.set(h.subjectId, {
+        subjectId: h.subjectId,
+        title: h.title,
+        type: h.type,
+        subjectType: h.subjectType,
+        season: h.season || 0,
+        episode: h.episode || 0,
+        cover: h.cover || null,
+        detailPath: h.detailPath || null,
+        year: h.year || null,
+        imdbRating: h.imdbRating || null,
+        completed: Boolean(h.completed),
+        positionSec: 0,
+        durationSec: 0,
+        watchedAt: h.watchedAt || 0,
+        fromLocalHistory: true,
+        fromCloudProgress: false,
+      });
+    }
+
+    for (const p of watchProgress) {
+      if (!p.subjectId) continue;
+      const cloudTime = (p.updatedAt?.seconds ?? 0) * 1000;
+      const existing = byId.get(p.subjectId);
+      if (!existing) {
+        byId.set(p.subjectId, {
+          subjectId: p.subjectId,
+          title: p.title,
+          type: p.type,
+          subjectType: p.subjectType,
+          season: p.season || 0,
+          episode: p.episode || 0,
+          cover: p.cover || null,
+          detailPath: p.detailPath || null,
+          year: p.year || null,
+          imdbRating: p.imdbRating || null,
+          completed: Boolean(p.completed),
+          positionSec: p.positionSec || 0,
+          durationSec: p.durationSec || 0,
+          watchedAt: cloudTime,
+          fromLocalHistory: false,
+          fromCloudProgress: true,
+        });
+      } else {
+        const useCloudMeta = cloudTime >= existing.watchedAt;
+        byId.set(p.subjectId, {
+          ...existing,
+          title: useCloudMeta ? p.title || existing.title : existing.title,
+          type: useCloudMeta ? p.type : existing.type,
+          subjectType: useCloudMeta ? p.subjectType : existing.subjectType,
+          season: useCloudMeta ? p.season || existing.season : existing.season,
+          episode: useCloudMeta ? p.episode || existing.episode : existing.episode,
+          cover: existing.cover || p.cover || null,
+          detailPath: existing.detailPath || p.detailPath || null,
+          year: existing.year || p.year || null,
+          imdbRating: existing.imdbRating || p.imdbRating || null,
+          completed: existing.completed || Boolean(p.completed),
+          positionSec: p.positionSec || existing.positionSec,
+          durationSec: p.durationSec || existing.durationSec,
+          watchedAt: Math.max(existing.watchedAt, cloudTime),
+          fromCloudProgress: true,
+        });
+      }
+    }
+
+    return Array.from(byId.values()).sort((a, b) => b.watchedAt - a.watchedAt);
+  }, [watchHistory, watchProgress]);
 
   const activeContinueWatching = useMemo(
     () => watchProgress.filter((p) => !p.completed).slice(0, 12),
@@ -568,7 +662,7 @@ export default function App() {
               catalog: catalogFilter === 'original' ? 'original' : undefined,
             };
             return (
-              <div key={p.subjectId} className="relative">
+              <div key={p.subjectId} className="group/cw relative">
                 <PosterCard
                   item={item}
                   onSelect={() => openItem(item, p.season, p.episode)}
@@ -579,7 +673,97 @@ export default function App() {
                   type="button"
                   onClick={() => void deleteProgress(p.subjectId)}
                   aria-label={`Remove ${p.title} from Continue Watching`}
-                  className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-black/65 text-zinc-300 backdrop-blur-sm transition-colors hover:bg-black/90 hover:text-white"
+                  className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-[#060709]/75 text-zinc-300 opacity-90 backdrop-blur-md transition-all hover:bg-[#060709] hover:text-white sm:opacity-0 sm:group-hover/cw:opacity-100 sm:focus:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  const renderRecentlyWatchedSection = (options?: {
+    catalogFilter?: 'original';
+    limit?: number;
+    showViewAll?: boolean;
+  }) => {
+    const filteredList =
+      options?.catalogFilter === 'original'
+        ? recentlyWatchedItems.filter((item) => isOriginalDetailPath(item.detailPath))
+        : recentlyWatchedItems;
+    const displayList = options?.limit ? filteredList.slice(0, options.limit) : filteredList;
+    if (displayList.length === 0) return null;
+
+    return (
+      <section aria-labelledby="recently-watched-heading">
+        <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[0.06] pb-3">
+          <div className="flex items-baseline gap-2.5">
+            <h2 id="recently-watched-heading" className="text-xl font-semibold tracking-tight text-white">
+              Recently Watched
+            </h2>
+            <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+              {filteredList.length} watched
+            </span>
+          </div>
+          {options?.showViewAll && filteredList.length > 0 && (
+            <button
+              type="button"
+              onClick={() => handleTabChange('mylist')}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400 transition-colors hover:text-amber-400"
+            >
+              View all
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {displayList.map((h) => {
+            const pct =
+              !h.completed && h.durationSec > 0
+                ? Math.round((h.positionSec / h.durationSec) * 100)
+                : undefined;
+            const isWatched = h.completed || watchedCompletedIds.has(h.subjectId);
+            const label =
+              h.subjectType === 2 && h.season > 0 && h.episode > 0
+                ? `S${h.season} E${h.episode}${isWatched ? ' · Watched' : ''}`
+                : isWatched
+                ? 'Watched'
+                : h.type;
+            const item: MediaItem = {
+              subject_id: h.subjectId,
+              title: h.title,
+              type: h.type,
+              subject_type: h.subjectType,
+              release_date: null,
+              year: h.year || null,
+              imdb_rating: h.imdbRating || null,
+              genre: null,
+              country: null,
+              cover: h.cover || null,
+              detail_path: h.detailPath || null,
+              language: null,
+              duration: h.durationSec || null,
+              catalog: isOriginalDetailPath(h.detailPath) ? 'original' : undefined,
+            };
+            return (
+              <div key={h.subjectId} className="group/recent relative">
+                <PosterCard
+                  item={item}
+                  onSelect={() => openItem(item, h.season || undefined, h.episode || undefined)}
+                  isWatched={isWatched}
+                  progressPercent={pct}
+                  subtitleLabel={label}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (h.fromLocalHistory) removeHistoryItem(h.subjectId);
+                    if (h.fromCloudProgress) void deleteProgress(h.subjectId);
+                  }}
+                  aria-label={`Remove ${h.title} from Recently Watched`}
+                  className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-[#060709]/75 text-zinc-300 opacity-90 backdrop-blur-md transition-all hover:bg-[#060709] hover:text-white sm:opacity-0 sm:group-hover/recent:opacity-100 sm:focus:opacity-100"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -976,6 +1160,11 @@ export default function App() {
             onToggleSave={(item) => void toggleWatchlist(item)}
             autoScrollEnabled={prefs.autoScrollHero}
             continueSection={renderContinueSection('original')}
+            recentlyWatchedSection={renderRecentlyWatchedSection({
+              catalogFilter: 'original',
+              limit: 12,
+              showViewAll: true,
+            })}
           />
         ) : activeTab === 'mylist' ? (
           <div className="w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8">
@@ -1052,18 +1241,25 @@ export default function App() {
                 </>
               )}
 
-              {/* Watch History (available for both guests and signed-in users) */}
+              {/* Recently Watched (all watched movies & series for guests and signed-in users) */}
               <section>
                 <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.06] pb-3">
-                  <h2 className="text-lg font-semibold tracking-tight text-white">Watch History</h2>
+                  <h2 className="text-xl font-semibold tracking-tight text-white">Recently Watched</h2>
                   <div className="flex items-center gap-3">
                     <span className="font-mono text-[11px] tabular-nums text-zinc-500">
-                      {seriesWatchHistory.length} recent
+                      {recentlyWatchedItems.length} watched
                     </span>
-                    {seriesWatchHistory.length > 0 && (
+                    {recentlyWatchedItems.length > 0 && (
                       <button
                         type="button"
-                        onClick={clearWatchHistory}
+                        onClick={() => {
+                          clearWatchHistory();
+                          if (user) {
+                            for (const p of watchProgress) {
+                              void deleteProgress(p.subjectId);
+                            }
+                          }
+                        }}
                         className="text-xs font-medium text-amber-400 hover:text-amber-300"
                       >
                         Clear history
@@ -1071,17 +1267,22 @@ export default function App() {
                     )}
                   </div>
                 </div>
-                {seriesWatchHistory.length === 0 ? (
+                {recentlyWatchedItems.length === 0 ? (
                   <p className="py-10 text-center text-sm text-zinc-500">
                     Movies and TV series you open and watch will appear here automatically.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                    {seriesWatchHistory.map((h) => {
+                    {recentlyWatchedItems.map((h) => {
+                      const pct =
+                        !h.completed && h.durationSec > 0
+                          ? Math.round((h.positionSec / h.durationSec) * 100)
+                          : undefined;
+                      const isWatched = h.completed || watchedCompletedIds.has(h.subjectId);
                       const label =
                         h.subjectType === 2 && h.season > 0 && h.episode > 0
-                          ? `S${h.season} E${h.episode}${h.completed ? ' · Watched' : ''}`
-                          : h.completed
+                          ? `S${h.season} E${h.episode}${isWatched ? ' · Watched' : ''}`
+                          : isWatched
                           ? 'Watched'
                           : h.type;
                       const item: MediaItem = {
@@ -1097,21 +1298,26 @@ export default function App() {
                         cover: h.cover || null,
                         detail_path: h.detailPath || null,
                         language: null,
-                        duration: null,
+                        duration: h.durationSec || null,
+                        catalog: isOriginalDetailPath(h.detailPath) ? 'original' : undefined,
                       };
                       return (
-                        <div key={h.subjectId} className="relative">
+                        <div key={h.subjectId} className="group/recent relative">
                           <PosterCard
                             item={item}
                             onSelect={() => openItem(item, h.season || undefined, h.episode || undefined)}
-                            isWatched={h.completed || watchedCompletedIds.has(h.subjectId)}
+                            isWatched={isWatched}
+                            progressPercent={pct}
                             subtitleLabel={label}
                           />
                           <button
                             type="button"
-                            onClick={() => removeHistoryItem(h.subjectId)}
-                            aria-label={`Remove ${h.title} from Watch History`}
-                            className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-black/65 text-zinc-300 backdrop-blur-sm transition-colors hover:bg-black/90 hover:text-white"
+                            onClick={() => {
+                              if (h.fromLocalHistory) removeHistoryItem(h.subjectId);
+                              if (h.fromCloudProgress) void deleteProgress(h.subjectId);
+                            }}
+                            aria-label={`Remove ${h.title} from Recently Watched`}
+                            className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-[#060709]/75 text-zinc-300 opacity-90 backdrop-blur-md transition-all hover:bg-[#060709] hover:text-white sm:opacity-0 sm:group-hover/recent:opacity-100 sm:focus:opacity-100"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -1159,6 +1365,10 @@ export default function App() {
               void loadSeries(1, next, false);
             }}
             continueSection={renderContinueSection()}
+            recentlyWatchedSection={renderRecentlyWatchedSection({
+              limit: 12,
+              showViewAll: true,
+            })}
             searchInput={searchInput}
             onSearchInputChange={setSearchInput}
             onExecuteSearch={(raw) => void executeHomeSearch(raw)}

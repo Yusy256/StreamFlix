@@ -34,6 +34,7 @@ interface OriginalTabProps {
   onToggleSave: (item: MediaItem) => void;
   autoScrollEnabled?: boolean;
   continueSection?: React.ReactNode;
+  recentlyWatchedSection?: React.ReactNode;
 }
 
 const VIEW_TABS: Array<{ key: OriginalViewMode; label: string }> = [
@@ -60,6 +61,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
   onToggleSave,
   autoScrollEnabled = true,
   continueSection,
+  recentlyWatchedSection,
 }) => {
   const [viewMode, setViewMode] = useState<OriginalViewMode>('dashboard');
 
@@ -815,6 +817,7 @@ export const OriginalTab: React.FC<OriginalTabProps> = ({
       ) : viewMode === 'dashboard' ? (
         <div className="space-y-12">
           {continueSection}
+          {recentlyWatchedSection}
 
           {dashError &&
             trendingItems.length === 0 &&

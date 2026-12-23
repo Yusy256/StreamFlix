@@ -36,6 +36,7 @@ interface HomeDashboardProps {
   onBrowseMovies: (sort: 'HOTTEST' | 'LATEST') => void;
   onBrowseSeries: (sort: 'HOTTEST' | 'LATEST') => void;
   continueSection: React.ReactNode;
+  recentlyWatchedSection?: React.ReactNode;
   // Search props
   searchInput: string;
   onSearchInputChange: (val: string) => void;
@@ -73,6 +74,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onBrowseMovies,
   onBrowseSeries,
   continueSection,
+  recentlyWatchedSection,
   searchInput,
   onSearchInputChange,
   onExecuteSearch,
@@ -508,6 +510,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="space-y-12">
           {/* Cloud-Synced Continue Watching */}
           {continueSection}
+
+          {/* Recently Watched (all watched movies & series) */}
+          {recentlyWatchedSection}
 
           {/* Subtle notice when using unauthenticated public preview feed */}
           {isPublicPreview && !loading && (
